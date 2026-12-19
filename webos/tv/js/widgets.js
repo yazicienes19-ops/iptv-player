@@ -91,12 +91,12 @@
   VList.prototype.refresh = function (scroll) {
     const node = this.nodes[this.index] || null;
     const nextFocused = this.active ? node : null;
-    if (this.prevFocused && this.prevFocused !== nextFocused) this.prevFocused.classList.remove('focused');
-    if (nextFocused && nextFocused !== this.prevFocused) nextFocused.classList.add('focused');
+    if (this.prevFocused && this.prevFocused !== nextFocused) this.prevFocused.classList.toggle('focused', false);
+    if (nextFocused && nextFocused !== this.prevFocused) nextFocused.classList.toggle('focused', true);
     this.prevFocused = nextFocused;
 
-    if (this.prevSelected && this.prevSelected !== node) this.prevSelected.classList.remove('selected');
-    if (node && node !== this.prevSelected) node.classList.add('selected');
+    if (this.prevSelected && this.prevSelected !== node) this.prevSelected.classList.toggle('selected', false);
+    if (node && node !== this.prevSelected) node.classList.toggle('selected', true);
     this.prevSelected = node;
 
     if (node && scroll !== false) {
@@ -199,8 +199,8 @@
 
   Grid.prototype.updateFocus = function () {
     const next = this.active ? this.nodes[this.index] || null : null;
-    if (this.prevFocused && this.prevFocused !== next) this.prevFocused.classList.remove('focused');
-    if (next && next !== this.prevFocused) next.classList.add('focused');
+    if (this.prevFocused && this.prevFocused !== next) this.prevFocused.classList.toggle('focused', false);
+    if (next && next !== this.prevFocused) next.classList.toggle('focused', true);
     this.prevFocused = next;
     this.counter.textContent = this.items.length ? this.index + 1 + ' / ' + this.items.length : '';
   };
@@ -374,12 +374,12 @@
   Row.prototype.refresh = function (scroll) {
     const node = this.nodes[this.index] || null;
     const nextFocused = this.active ? node : null;
-    if (this.prevFocused && this.prevFocused !== nextFocused) this.prevFocused.classList.remove('focused');
-    if (nextFocused && nextFocused !== this.prevFocused) nextFocused.classList.add('focused');
+    if (this.prevFocused && this.prevFocused !== nextFocused) this.prevFocused.classList.toggle('focused', false);
+    if (nextFocused && nextFocused !== this.prevFocused) nextFocused.classList.toggle('focused', true);
     this.prevFocused = nextFocused;
 
-    if (this.prevSelected && this.prevSelected !== node) this.prevSelected.classList.remove('selected');
-    if (node && node !== this.prevSelected) node.classList.add('selected');
+    if (this.prevSelected && this.prevSelected !== node) this.prevSelected.classList.toggle('selected', false);
+    if (node && node !== this.prevSelected) node.classList.toggle('selected', true);
     this.prevSelected = node;
 
     // Nur waagerecht mitscrollen; senkrecht kümmert sich die Seite.

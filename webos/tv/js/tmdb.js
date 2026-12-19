@@ -246,7 +246,12 @@
         if (byKind[kind].indexOf(clean) < 0) byKind[kind].push(clean);
       });
     });
-    return Promise.all(['movie', 'series'].map((kind) => provider.findTitles(kind, byKind[kind], 40).catch(() => []))).then((lists) => {
+    const load = (kind) => {
+      if (provider.findTitles) return provider.findTitles(kind, byKind[kind], 40).catch(() => []);
+      if (provider.allItems) return Promise.resolve().then(() => provider.allItems(kind)).catch(() => []);
+      return Promise.resolve([]);
+    };
+    return Promise.all(['movie', 'series'].map(load)).then((lists) => {
       const byTitle = {};
       lists.forEach((list) =>
         list.forEach((item) => {

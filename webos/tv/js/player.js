@@ -411,7 +411,7 @@
     if (watch.playing && !this.destroyed && !document.hidden && !video.paused && !video.seeking &&
         elapsed > 0 && elapsed <= 5 && moved > 0 && moved <= elapsed * rate + 2) {
       watch.seconds += Math.min(elapsed, moved / rate);
-      if (watch.seconds >= 45) this.flushLiveWatch();
+      if (watch.seconds >= 15) this.flushLiveWatch();
     }
     watch.at = now;
     watch.position = position;
