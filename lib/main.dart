@@ -16,8 +16,10 @@ import 'services/local_store.dart';
 import 'services/secure_store.dart';
 import 'services/webos.dart';
 import 'ui/home/home_shell.dart';
+import 'ui/effects.dart';
 import 'ui/onboarding/add_playlist_screen.dart';
 import 'ui/theme.dart';
+import 'ui/tv_scale.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,6 +29,8 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final store = await LocalStore.open(prefs, SecureStore());
   final isTelevision = isWebOs || await detectTelevision();
+  // TV-Sticks schaffen keine Weichzeichner ohne Ruckeln.
+  Effects.reduced = isTelevision;
   if (isWebOs) {
     final ping = Dio();
     Timer.periodic(const Duration(minutes: 1), (_) => ping.get<void>(webOsPingUrl).ignore());
@@ -60,10 +64,13 @@ class IptvApp extends ConsumerWidget {
     ref.listen(playerControllerProvider.select((s) => s.channel != null && !s.hasError), (_, playing) {
       WakelockPlus.toggle(enable: playing).ignore();
     });
+    final isTelevision = ref.watch(isTelevisionProvider);
     return MaterialApp(
       title: 'IpFlix',
       debugShowCheckedModeBanner: false,
       theme: buildAppTheme(),
+      // Fernseher: größere Darstellung, unabhängig von der gemeldeten Bildschirmdichte.
+      builder: isTelevision ? (context, child) => TvScale(child: child ?? const SizedBox()) : null,
       home: hasPlaylist ? const HomeShell() : const AddPlaylistScreen(isOnboarding: true),
     );
   }

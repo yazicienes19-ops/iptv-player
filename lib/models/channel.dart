@@ -20,6 +20,7 @@ class Channel {
     this.director,
     this.addedAt,
     this.seriesId,
+    this.httpHeaders = const {},
   });
 
   /// Innerhalb einer Playlist eindeutig (Xtream-ID oder Stream-URL).
@@ -49,6 +50,9 @@ class Channel {
   /// Parent catalog series for an episode; playback history belongs to the show.
   final String? seriesId;
 
+  /// Optionale Stream-Header aus M3U (`#EXTVLCOPT` oder `|User-Agent=...&Referer=...`).
+  final Map<String, String> httpHeaders;
+
   bool get isPlayable => streamUrl.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
@@ -67,6 +71,7 @@ class Channel {
     'director': director,
     'addedAt': addedAt,
     'seriesId': seriesId,
+    if (httpHeaders.isNotEmpty) 'httpHeaders': httpHeaders,
   };
 
   factory Channel.fromJson(Map<String, dynamic> json) => Channel(
@@ -85,6 +90,7 @@ class Channel {
     director: json['director'] as String?,
     addedAt: json['addedAt'] as String?,
     seriesId: json['seriesId'] as String?,
+    httpHeaders: (json['httpHeaders'] as Map?)?.map((k, v) => MapEntry('$k', '$v')) ?? const {},
   );
 
   @override

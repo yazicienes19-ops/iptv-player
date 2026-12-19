@@ -7,6 +7,7 @@ import '../../models/category.dart';
 import '../../models/content_type.dart';
 import '../../models/language.dart';
 import '../../providers/app_providers.dart';
+import '../effects.dart';
 import '../theme.dart';
 import 'tv_focus.dart';
 
@@ -31,6 +32,18 @@ class Glass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Effects.reduced) {
+      // Ohne Weichzeichner: fast deckende Tönung, damit Text darüber lesbar bleibt.
+      return Container(
+        padding: padding,
+        decoration: BoxDecoration(
+          color: tint.withValues(alpha: tint.a < 0.92 ? 0.92 : tint.a),
+          borderRadius: BorderRadius.circular(radius),
+          border: border ? Border.all(color: Colors.white.withValues(alpha: 0.08)) : null,
+        ),
+        child: child,
+      );
+    }
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: BackdropFilter(
@@ -39,8 +52,16 @@ class Glass extends StatelessWidget {
           padding: padding,
           decoration: BoxDecoration(
             color: tint,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.06),
+                Colors.white.withValues(alpha: 0.0),
+              ],
+            ),
             borderRadius: BorderRadius.circular(radius),
-            border: border ? Border.all(color: Colors.white.withValues(alpha: 0.08)) : null,
+            border: border ? Border.all(color: Colors.white.withValues(alpha: 0.11)) : null,
           ),
           child: child,
         ),

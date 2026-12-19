@@ -12,26 +12,47 @@ class HlsAudioRendition {
   final bool isDefault;
 }
 
+/// Eine zusätzliche Untertitelspur aus `#EXT-X-MEDIA:TYPE=SUBTITLES`.
+class HlsSubtitleRendition {
+  const HlsSubtitleRendition({required this.url, required this.name, this.language, this.isDefault = false});
+
+  final String url;
+  final String name;
+  final String? language;
+  final bool isDefault;
+}
+
 /// Was libmpv tatsächlich öffnen soll.
 class ResolvedStream {
-  const ResolvedStream(this.url, {this.audio = const []});
+  const ResolvedStream(this.url, {this.audio = const [], this.subtitles = const []});
 
   final String url;
   final List<HlsAudioRendition> audio;
+  final List<HlsSubtitleRendition> subtitles;
 }
 
 /// Umgeht einen Hänger im HLS-Demuxer des mitgelieferten FFmpeg: Master-
 /// Playlists mit separaten Ton-/Untertitelspuren (z. B. Das Erste, ARD-alpha)
 /// bleiben dort beim Öffnen ewig stehen. Stattdessen öffnen wir direkt die
-/// beste Bildvariante und hängen die Tonspuren einzeln an.
+/// beste Bildvariante und hängen die Ton-/Untertitelspuren einzeln an.
 class HlsResolver {
   const HlsResolver();
 
   static bool looksLikeHls(String url) => Uri.tryParse(url)?.path.toLowerCase().endsWith('.m3u8') ?? false;
 
+  /// Xtream-Live-HLS (`/live/<user>/<pass>/<id>.m3u8`) ist eine einfache
+  /// Medienliste mit Einmal-Token / 1-Verbindungs-Limit. Ein zusätzlicher
+  /// Vorab-Abruf über Dio würde dort eine zweite Verbindung öffnen und den
+  /// Stream bei strengen Anbietern sofort kicken.
+  static bool isSingleConnectionXtreamLive(String url) {
+    final segments = Uri.tryParse(url)?.pathSegments ?? const <String>[];
+    if (segments.length < 4) return false;
+    return segments[0].toLowerCase() == 'live' && segments.last.toLowerCase().endsWith('.m3u8');
+  }
+
   /// Bei Netzfehlern oder normalen Playlists bleibt es bei der Original-URL.
-  Future<ResolvedStream> resolve(String url, Dio dio) async {
-    if (!looksLikeHls(url)) return ResolvedStream(url);
+  Future<ResolvedStream> resolve(String url, Dio dio, {Map<String, String> headers = const {}}) async {
+    if (!looksLikeHls(url) || isSingleConnectionXtreamLive(url)) return ResolvedStream(url);
     try {
       final response = await dio.get<String>(
         url,
@@ -39,10 +60,11 @@ class HlsResolver {
           responseType: ResponseType.plain,
           sendTimeout: const Duration(seconds: 6),
           receiveTimeout: const Duration(seconds: 6),
+          headers: {'Connection': 'close', ...headers},
         ),
       );
       final finalUrl = response.realUri.toString();
-      return parseMaster(response.data ?? '', finalUrl) ?? ResolvedStream(url);
+      return parseMaster(response.data ?? '', finalUrl) ?? ResolvedStream(finalUrl);
     } on DioException catch (e) {
       // Den Kill-Switch nicht verschlucken; alles andere fällt auf die Original-URL zurück.
       if (isKillSwitchError(e)) rethrow;
@@ -59,6 +81,7 @@ class HlsResolver {
     final lines = content.split(RegExp(r'\r?\n')).map((l) => l.trim()).toList();
 
     final audioByGroup = <String, List<HlsAudioRendition>>{};
+    final subsByGroup = <String, List<HlsSubtitleRendition>>{};
     var hasSeparateTracks = false;
     _Variant? best;
 
@@ -80,6 +103,17 @@ class HlsResolver {
                   isDefault: attrs['DEFAULT'] == 'YES',
                 ),
               );
+        } else if (attrs['TYPE'] == 'SUBTITLES') {
+          subsByGroup
+              .putIfAbsent(attrs['GROUP-ID'] ?? '', () => [])
+              .add(
+                HlsSubtitleRendition(
+                  url: base.resolve(uri).toString(),
+                  name: attrs['NAME'] ?? attrs['LANGUAGE'] ?? 'Untertitel',
+                  language: attrs['LANGUAGE'],
+                  isDefault: attrs['DEFAULT'] == 'YES',
+                ),
+              );
         }
       } else if (line.startsWith('#EXT-X-STREAM-INF:')) {
         final attrs = _attributes(line.substring(18));
@@ -89,6 +123,7 @@ class HlsResolver {
           url: base.resolve(uri).toString(),
           bandwidth: int.tryParse(attrs['BANDWIDTH'] ?? '') ?? 0,
           audioGroup: attrs['AUDIO'],
+          subtitleGroup: attrs['SUBTITLES'],
         );
         if (best == null || variant.bandwidth > best.bandwidth) best = variant;
       }
@@ -96,7 +131,8 @@ class HlsResolver {
 
     if (!hasSeparateTracks || best == null) return null;
     final audio = [...?audioByGroup[best.audioGroup]]..sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
-    return ResolvedStream(best.url, audio: audio);
+    final subs = [...?subsByGroup[best.subtitleGroup]]..sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
+    return ResolvedStream(best.url, audio: audio, subtitles: subs);
   }
 
   static final _attributePattern = RegExp(r'([A-Z0-9-]+)=("[^"]*"|[^,]*)');
@@ -107,9 +143,10 @@ class HlsResolver {
 }
 
 class _Variant {
-  const _Variant({required this.url, required this.bandwidth, this.audioGroup});
+  const _Variant({required this.url, required this.bandwidth, this.audioGroup, this.subtitleGroup});
 
   final String url;
   final int bandwidth;
   final String? audioGroup;
+  final String? subtitleGroup;
 }

@@ -134,13 +134,24 @@
     this.setStatus('Deine Mediathek wird durchsucht …');
     this.retry.style.display = 'none';
     const provider = App.provider;
-    const loads = ['movie', 'series', 'live'].map((kind) => Promise.all([
-      provider.categories(kind), provider.allItems(kind),
-    ]).then((data) => {
-      const cats = {};
-      data[0].forEach((cat) => { cats[cat.id] = cat.name; });
-      return data[1].filter((item) => App.passesCountryFilter(cats[item.catId] || ''));
-    }, () => { if (token === this.loadToken) this.failed.push(kind); return []; }));
+    // Nur Ausschnitte laden; Suchbegriffe prüft der Katalog-Thread über die ganze Liste.
+    const pools = { movie: { newest: 900, rated: 600 }, series: { newest: 500, rated: 400 }, live: { first: 400 } };
+    const loadKind = (kind) => {
+      if (provider.pool) return Promise.resolve().then(() => provider.pool(kind, pools[kind]));
+      return Promise.all([
+        Promise.resolve().then(() => provider.categories ? provider.categories(kind) : []).catch(() => []),
+        Promise.resolve().then(() => provider.allItems(kind)),
+      ]).then((res) => {
+        const cats = res[0];
+        const all = res[1];
+        if (!cats.length) return all;
+        const allowed = {};
+        cats.forEach((c) => { if (App.passesCountryFilter(c.name)) allowed[c.id] = true; });
+        return all.filter((item) => !item.catId || allowed[item.catId]);
+      });
+    };
+    const loads = ['movie', 'series', 'live'].map((kind) => loadKind(kind)
+      .catch(() => { if (token === this.loadToken) this.failed.push(kind); return []; }));
     const metadata = App.imdbCatalog.load().then((info) => {
       if (token === this.loadToken) this.imdb = info;
     });
@@ -183,9 +194,30 @@
     this.clearButton.style.display = query ? '' : 'none';
     this.paintChips();
     if (!this.ready) return;
-    let pool = this.items.filter((item) => this.type === 'all' || item.kind === this.type);
     const similarQuery = App.parseSimilarQuery(query);
-    const target = seed || (similarQuery ? App.catalogSearch(this.items, similarQuery, { limit: 1 })[0] : null);
+    const words = similarQuery || query;
+    if (words && !seed && App.provider && App.provider.searchCatalog) {
+      // Ganze Liste im Hintergrund durchsuchen, dann hier fein sortieren.
+      const kinds = ['movie', 'series', 'live'].filter((kind) => this.type === 'all' || this.type === kind);
+      const provider = App.provider;
+      this.setStatus('Suche läuft …');
+      Promise.all(kinds.map((kind) => provider.searchCatalog(kind, words, 300).catch(() => []))).then((lists) => {
+        if (token !== this.token || provider !== App.provider) return;
+        const seen = {};
+        const extra = [].concat.apply([], lists).filter((item) => {
+          const key = item.kind + ':' + item.id;
+          return seen[key] ? false : (seen[key] = true);
+        });
+        this.showResults(token, query, similarQuery, seed, this.items.filter((item) => !seen[item.kind + ':' + item.id]).concat(extra));
+      });
+      return;
+    }
+    this.showResults(token, query, similarQuery, seed, this.items);
+  };
+
+  SearchPanel.prototype.showResults = function (token, query, similarQuery, seed, items) {
+    let pool = items.filter((item) => this.type === 'all' || item.kind === this.type);
+    const target = seed || (similarQuery ? App.catalogSearch(items, similarQuery, { limit: 1 })[0] : null);
     let source = '';
     if (this.collection.rated) {
       const ranked = App.rankedMovies(pool, this.collection.genre, { limit: 500 });

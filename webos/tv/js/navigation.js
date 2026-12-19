@@ -7,7 +7,11 @@
   let serial = 0;
   let session = '';
   let pendingBack = null;
-  let useHistory = !!(window.history && window.history.pushState && window.addEventListener);
+  // Auf LG webOS (disableBackHistoryAPI: true) direkt den Stapel leeren statt
+  // über window.history.back(), da fehlende popstate-Events sonst App.pop() blockieren.
+  const onWebOs = typeof window !== 'undefined' && !!(window.webOSSystem || window.PalmSystem);
+  let useHistory = !onWebOs && !!(window.history && window.history.pushState && window.addEventListener);
+  const MAX_HISTORY_ENTRIES = 40;
   const root = () => document.getElementById('app');
 
   function mount(record) {
@@ -50,6 +54,8 @@
     if (!useHistory) return;
     const id = ++serial;
     entries[id] = stack.slice();
+    const keys = Object.keys(entries);
+    if (keys.length > MAX_HISTORY_ENTRIES) delete entries[keys[0]];
     try {
       window.history[replace ? 'replaceState' : 'pushState']({ ipflix: session, entry: id }, '');
     } catch (e) {

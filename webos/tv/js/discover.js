@@ -141,11 +141,15 @@
 
   DiscoverPanel.prototype.setRow = function (section, items, status) {
     const row = section.row;
-    const selected = keyOf(row.current());
-    const index = items.map(keyOf).indexOf(selected);
-    const left = row.el.scrollLeft;
-    row.setItems(items, index >= 0 ? index : row.index);
-    row.el.scrollLeft = left;
+    const signature = items.map((item) => keyOf(item) + (App.isFavorite(item) ? ':f' : '')).join('|');
+    if (section.signature !== signature) {
+      section.signature = signature;
+      const selected = keyOf(row.current());
+      const index = items.map(keyOf).indexOf(selected);
+      const left = row.el.scrollLeft;
+      row.setItems(items, index >= 0 ? index : row.index);
+      row.el.scrollLeft = left;
+    }
     section.el.style.display = items.length || status ? '' : 'none';
     row.el.style.display = items.length ? '' : 'none';
     section.status.textContent = status || '';
@@ -200,14 +204,31 @@
     });
   };
 
+  // Nur begrenzte Ausschnitte: Die ganze Liste (bei manchen Anbietern über
+  // 150.000 Filme) liest der Hintergrund-Thread, nicht die Oberfläche.
+  const POOLS = {
+    movie: { newest: 900, rated: 600 },
+    series: { newest: 500, rated: 400 },
+  };
+
   DiscoverPanel.prototype.filteredCatalog = function (provider, kind) {
+    if (provider.pool) {
+      const options = kind === 'live'
+        ? { keys: App.watchedKeys ? App.watchedKeys(this.scope) : [], unfiltered: true }
+        : POOLS[kind];
+      return Promise.resolve().then(() => provider.pool(kind, options)).then((items) => ({ all: items, visible: items }));
+    }
     return Promise.all([
-      Promise.resolve().then(() => provider.categories(kind)),
+      Promise.resolve().then(() => provider.categories(kind)).catch(() => []),
       Promise.resolve().then(() => provider.allItems(kind)),
-    ]).then((data) => {
-      const cats = {};
-      data[0].forEach((cat) => { cats[cat.id] = cat.name; });
-      return { all: data[1], visible: data[1].filter((item) => App.passesCountryFilter(cats[item.catId] || '')) };
+    ]).then((res) => {
+      const cats = res[0];
+      const all = res[1];
+      if (!cats.length) return { all: all, visible: all };
+      const allowed = {};
+      cats.forEach((c) => { if (App.passesCountryFilter(c.name)) allowed[c.id] = true; });
+      const visible = all.filter((item) => !item.catId || allowed[item.catId]);
+      return { all: all, visible: visible };
     });
   };
 
@@ -218,11 +239,13 @@
     const recommended = this.sections.recommended;
     watched.note.textContent = 'Nach deiner Sehzeit';
     added.note.textContent = 'In den letzten 30 Tagen hinzugefügt';
-    this.setRow(watched, [], 'Sender werden geladen …');
+    const watchedKeys = App.watchedKeys ? App.watchedKeys(scope) : [];
+    if (watchedKeys.length) this.setRow(watched, [], 'Sender werden geladen …');
+    else this.setRow(watched, [], '');
     this.setRow(added, [], 'Filmliste wird geprüft …');
     this.setRow(recommended, [], 'Deine Auswahl wird zusammengestellt …');
-    // Diese beiden Reihen benötigen den ganzen Katalog, nicht nur die ersten
-    // Kategorien. Der Provider teilt die Anfrage mit Suche und IMDb-Reihen.
+    // Große Kataloge nacheinander statt gleichzeitig durch den Proxy ziehen, damit
+    // der Fernseher beim Start sofort flüssig auf die Fernbedienung reagiert.
     this.movieCatalogPromise = Promise.resolve().then(() => this.filteredCatalog(provider, 'movie'));
     const movies = this.movieCatalogPromise.then((catalog) => {
       if (token !== this.loadToken || provider !== App.provider) return;
@@ -237,21 +260,28 @@
         this.updateRecommendations();
       }
     });
-    const series = Promise.resolve().then(() => this.filteredCatalog(provider, 'series')).then((catalog) => {
+    const series = movies.then(() => {
       if (token !== this.loadToken || provider !== App.provider) return;
-      this.seriesCatalog = catalog.visible;
-      this.updateRecommendations();
-    }, () => {
-      if (token === this.loadToken && provider === App.provider) this.updateRecommendations();
+      return this.filteredCatalog(provider, 'series').then((catalog) => {
+        if (token !== this.loadToken || provider !== App.provider) return;
+        this.seriesCatalog = catalog.visible;
+        this.updateRecommendations();
+      }, () => {
+        if (token === this.loadToken && provider === App.provider) this.updateRecommendations();
+      });
     });
-    const live = Promise.resolve().then(() => this.filteredCatalog(provider, 'live')).then((catalog) => {
-      if (token !== this.loadToken || provider !== App.provider) return;
-      this.liveCatalog = catalog.visible;
-      this.updateMostWatched();
-    }, () => {
-      if (token === this.loadToken && provider === App.provider) this.setRow(watched, [], 'Sender gerade nicht erreichbar.');
+    const live = series.then(() => {
+      // Ohne gesehene Sender muss der gesamte Live-Katalog gar nicht erst geladen werden.
+      if (!watchedKeys.length || token !== this.loadToken || provider !== App.provider) return;
+      return this.filteredCatalog(provider, 'live').then((catalog) => {
+        if (token !== this.loadToken || provider !== App.provider) return;
+        this.liveCatalog = catalog.visible;
+        this.updateMostWatched();
+      }, () => {
+        if (token === this.loadToken && provider === App.provider) this.setRow(watched, [], 'Sender gerade nicht erreichbar.');
+      });
     });
-    return Promise.all([movies, series, live]);
+    return live;
   };
 
   DiscoverPanel.prototype.updateRecommendations = function () {

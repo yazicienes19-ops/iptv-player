@@ -10,6 +10,7 @@ import '../models/channel.dart';
 import '../models/content_type.dart';
 import '../providers/app_providers.dart';
 import '../providers/imdb_providers.dart';
+import '../services/app_settings.dart';
 import '../services/download_manager.dart';
 import '../services/http_client.dart';
 import '../services/network_security.dart';
@@ -33,6 +34,45 @@ enum VideoFit {
   VideoFit get next => VideoFit.values[(index + 1) % VideoFit.values.length];
 }
 
+/// Berechnet alternative Stream-URLs und User-Agents, falls ein Anbieter
+/// `.ts` oder `.m3u8` oder einen bestimmten User-Agent ablehnt.
+abstract final class StreamFallback {
+  static final _xtreamLiveExt = RegExp(r'(/live/[^/?#]+/[^/?#]+/[^/?#]+)\.(ts|m3u8)(\?.*)?$', caseSensitive: false);
+
+  /// Liefert die jeweils andere Live-Endung (`.ts` ↔ `.m3u8`) für Xtream-Live-URLs, sonst `null`.
+  static String? swapLiveExtension(String url, {String? targetExt}) {
+    final match = _xtreamLiveExt.firstMatch(url);
+    if (match == null) return null;
+    final current = match.group(2)!.toLowerCase();
+    final next = targetExt ?? (current == 'ts' ? 'm3u8' : 'ts');
+    if (current == next) return url;
+    final prefix = url.substring(0, match.start);
+    final query = match.group(3) ?? '';
+    return '$prefix${match.group(1)}.$next$query';
+  }
+
+  /// Erkennt das aktive Live-Format einer URL (`'HLS'`, `'TS'` oder `null`).
+  static String? formatLabelOf(String url) {
+    final path = Uri.tryParse(url)?.path.toLowerCase() ?? url.toLowerCase();
+    if (path.endsWith('.m3u8')) return 'HLS';
+    if (path.endsWith('.ts')) return 'TS';
+    return null;
+  }
+
+  /// Erzeugt alternative User-Agents für automatische Wiederherstellung.
+  static List<String> alternateUserAgents(String current) {
+    const candidates = [
+      'IPTVSmartersPlayer',
+      'VLC/3.0.20 LibVLC/3.0.20',
+      'TiviMate/4.7.0 (Linux; Android 11)',
+    ];
+    return [
+      for (final ua in candidates)
+        if (ua != current) ua,
+    ];
+  }
+}
+
 class PlaybackState {
   const PlaybackState({
     this.channel,
@@ -45,6 +85,8 @@ class PlaybackState {
     this.fit = VideoFit.contain,
     this.recordingSince,
     this.playingOffline = false,
+    this.activeFormat,
+    this.statusHint,
   });
 
   final Channel? channel;
@@ -66,6 +108,12 @@ class PlaybackState {
   /// Film oder Folge kommt aus einem fertigen Download.
   final bool playingOffline;
 
+  /// Aktives Stream-Format (`'HLS'`, `'TS'` oder `null`).
+  final String? activeFormat;
+
+  /// Dezenter Hinweis bei automatischem Fallback (z. B. „Wechsle auf HLS …“).
+  final String? statusHint;
+
   bool get hasError => error != null;
   bool get isRecording => recordingSince != null;
 
@@ -80,6 +128,8 @@ class PlaybackState {
     VideoFit? fit,
     DateTime? Function()? recordingSince,
     bool? playingOffline,
+    String? Function()? activeFormat,
+    String? Function()? statusHint,
   }) {
     return PlaybackState(
       channel: channel ?? this.channel,
@@ -92,6 +142,8 @@ class PlaybackState {
       fit: fit ?? this.fit,
       recordingSince: recordingSince != null ? recordingSince() : this.recordingSince,
       playingOffline: playingOffline ?? this.playingOffline,
+      activeFormat: activeFormat != null ? activeFormat() : this.activeFormat,
+      statusHint: statusHint != null ? statusHint() : this.statusHint,
     );
   }
 }
@@ -99,8 +151,8 @@ class PlaybackState {
 /// Besitzt den einzigen libmpv-Player der App. Alle Ansichten (eingebettet,
 /// Mini-Player, Vollbild) teilen sich denselben [VideoController].
 class PlayerController extends Notifier<PlaybackState> {
-  static const maxRetries = 3;
-  static const _startTimeout = Duration(seconds: 20);
+  static const maxRetries = 4;
+  static const _startTimeout = Duration(seconds: 18);
 
   static const _hlsResolver = HlsResolver();
 
@@ -117,6 +169,15 @@ class PlayerController extends Notifier<PlaybackState> {
   String? _watchPlaylistId;
   Channel? _watchChannel;
   List<String> _watchKeys = const [];
+
+  /// Gelernte, funktionierende Einstellungen pro Playlist-ID (nur für diese Sitzung).
+  final _learnedLiveExt = <String, String>{};
+  final _learnedUserAgent = <String, String>{};
+
+  /// Aktuell laufender Versuch (für das Merken bei Erfolg).
+  String? _pendingLiveExt;
+  String? _pendingUserAgent;
+  bool _manualFormatSwapped = false;
 
   /// Erhöht sich bei jedem Öffnen; verhindert, dass Ereignisse eines alten
   /// Streams den Zustand des neuen überschreiben.
@@ -140,10 +201,17 @@ class PlayerController extends Notifier<PlaybackState> {
   @override
   PlaybackState build() {
     _personalLibrary = ref.read(personalLibraryProvider.notifier);
+    final initialSettings = ref.read(settingsProvider);
     player = Player(
-      configuration: const PlayerConfiguration(title: 'IpFlix', bufferSize: 64 * 1024 * 1024),
+      configuration: PlayerConfiguration(
+        title: 'IpFlix',
+        bufferSize: initialSettings.bufferProfile.maxBufferMb * 1024 * 1024,
+      ),
     );
-    videoController = VideoController(player);
+    videoController = VideoController(
+      player,
+      configuration: VideoControllerConfiguration(enableHardwareAcceleration: initialSettings.hardwareDecoding),
+    );
 
     _subscriptions.addAll([
       player.stream.error.listen(_onError),
@@ -200,13 +268,20 @@ class PlayerController extends Notifier<PlaybackState> {
     ref.listen(activePlaylistProvider, (before, after) {
       if (before?.id != after?.id && state.channel != null) unawaited(stop());
     });
+    ref.listen(settingsProvider, (before, after) {
+      if (before?.userAgent != after.userAgent) _learnedUserAgent.clear();
+      if (before?.liveFormat != after.liveFormat) _learnedLiveExt.clear();
+      if (before?.hardwareDecoding != after.hardwareDecoding || before?.bufferProfile != after.bufferProfile) {
+        unawaited(_applyMpvTuning(isLive: state.channel?.type == ContentType.live));
+      }
+    });
     _watchFlushTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       _flushWatch();
       _saveResume();
     });
 
-    // Kein Festplatten-Cache: Stream-Inhalte und -URLs landen nie auf der Platte.
-    _setMpvOption('cache-on-disk', 'no');
+    // Grundeinstellungen für flüssige IPTV-Wiedergabe ohne Festplatten-Cache.
+    unawaited(_applyMpvTuning(isLive: true));
 
     ref.onDispose(() {
       unawaited(stopRecording());
@@ -224,12 +299,42 @@ class PlayerController extends Notifier<PlaybackState> {
     return const PlaybackState();
   }
 
+  /// Konfiguriert libmpv optimal für IPTV (Hardware-Dekodierung, Auto-Reconnect,
+  /// angepasster RAM-Puffer, kein Festplatten-Cache, tolerantes TLS für Anbieter).
+  Future<void> _applyMpvTuning({required bool isLive}) async {
+    final settings = ref.read(settingsProvider);
+    final profile = settings.bufferProfile;
+    final backMb = (profile.maxBufferMb ~/ 4).clamp(8, 32);
+    final options = <String, String>{
+      'cache': 'yes',
+      'cache-on-disk': 'no',
+      'hwdec': settings.hardwareDecoding ? 'auto-safe' : 'no',
+      'network-timeout': '15',
+      'tls-verify': 'no',
+      'demuxer-max-bytes': '${profile.maxBufferMb}MiB',
+      'demuxer-max-back-bytes': '${backMb}MiB',
+      'demuxer-readahead-secs': '${isLive ? profile.liveReadaheadSecs : profile.vodReadaheadSecs}',
+      'cache-pause-initial': 'yes',
+      'cache-pause-wait': isLive ? '1' : '1.5',
+      'stream-lavf-o':
+          'reconnect=1,reconnect_streamed=1,reconnect_at_eof=1,reconnect_delay_max=5,reconnect_on_network_error=1',
+    };
+    for (final entry in options.entries) {
+      try {
+        await _setMpvOption(entry.key, entry.value);
+      } catch (_) {
+        // Ältere libmpv-Builds ignorieren unbekannte Einzeloptionen.
+      }
+    }
+  }
+
   /// Filme und Folgen setzen an der gemerkten Stelle fort, außer mit [fromStart].
   Future<void> play(Channel channel, {List<Channel>? queue, bool fromStart = false}) async {
     if (!channel.isPlayable) return;
     if (channel != state.channel) await stopRecording();
     _saveResume();
     _resumeReady = false;
+    _manualFormatSwapped = false;
     if (fromStart) await _personalLibrary.clearResume(channel).catchError((Object _) {});
     _flushWatch();
     _viewingTime.resetSample();
@@ -244,13 +349,37 @@ class PlayerController extends Notifier<PlaybackState> {
                   .firstOrNull ??
               channel;
     _watchKeys = recommendationKeys(_watchChannel!, ref.read(imdbCatalogProvider).value);
-    state = state.copyWith(channel: channel, queue: queue, retryAttempt: 0);
+    state = state.copyWith(channel: channel, queue: queue, retryAttempt: 0, statusHint: () => null);
     await _open();
   }
 
   Future<void> retry() async {
     if (state.channel == null) return;
-    state = state.copyWith(retryAttempt: 0);
+    state = state.copyWith(retryAttempt: 0, statusHint: () => null);
+    await _open();
+  }
+
+  /// Wechselt bei Xtream-Live-Sendern sofort zwischen `.ts` und `.m3u8` und merkt
+  /// sich das gewählte Format für diese Playlist.
+  bool get canToggleLiveFormat {
+    final channel = state.channel;
+    return channel != null &&
+        channel.type == ContentType.live &&
+        StreamFallback.swapLiveExtension(channel.streamUrl) != null;
+  }
+
+  Future<void> toggleLiveFormat() async {
+    final channel = state.channel;
+    if (channel == null || !canToggleLiveFormat) return;
+    final currentFormat = state.activeFormat ?? StreamFallback.formatLabelOf(channel.streamUrl);
+    final nextExt = currentFormat == 'HLS' ? 'ts' : 'm3u8';
+    final playlistId = _watchPlaylistId;
+    if (playlistId != null) _learnedLiveExt[playlistId] = nextExt;
+    _manualFormatSwapped = true;
+    state = state.copyWith(
+      retryAttempt: 0,
+      statusHint: () => 'Wechsle auf ${nextExt == 'm3u8' ? 'HLS' : 'MPEG-TS'} …',
+    );
     await _open();
   }
 
@@ -263,6 +392,9 @@ class PlayerController extends Notifier<PlaybackState> {
     _watchChannel = null;
     _watchKeys = const [];
     _watchPlaylistId = null;
+    _pendingLiveExt = null;
+    _pendingUserAgent = null;
+    _manualFormatSwapped = false;
     _session++;
     _cancelTimers();
     await player.stop();
@@ -298,16 +430,84 @@ class PlayerController extends Notifier<PlaybackState> {
 
   void cycleFit() => state = state.copyWith(fit: state.fit.next);
 
+  /// Bestimmt Stream-URL, User-Agent und optionalen Hinweis für den aktuellen Versuch.
+  ({String url, String userAgent, String? liveExt, String? hint}) _planAttempt(Channel channel, int attempt) {
+    final settings = ref.read(settingsProvider);
+    final playlistId = _watchPlaylistId;
+    final isLive = channel.type == ContentType.live;
+    final channelUa = channel.httpHeaders['User-Agent'];
+
+    var url = channel.streamUrl;
+    var userAgent = channelUa ?? _learnedUserAgent[playlistId] ?? settings.userAgent;
+    String? liveExt;
+    String? hint;
+
+    // Gelerntes oder per Einstellung gewähltes Live-Format anwenden.
+    if (isLive && StreamFallback.swapLiveExtension(url) != null) {
+      final preferredExt = _manualFormatSwapped
+          ? _learnedLiveExt[playlistId]
+          : settings.liveFormat == LiveStreamFormat.auto
+          ? _learnedLiveExt[playlistId]
+          : settings.liveFormat.extension;
+      if (preferredExt != null) {
+        url = StreamFallback.swapLiveExtension(url, targetExt: preferredExt) ?? url;
+        liveExt = preferredExt;
+      }
+    }
+
+    // Automatische Fallback-Kette bei Fehlschlägen:
+    // Versuch 1: Live-Container tauschen (.ts ↔ .m3u8)
+    // Versuch 2: Alternativen User-Agent testen (Smarters ↔ VLC)
+    // Versuch 3: Alternativer User-Agent + alternativer Live-Container
+    if (attempt >= 1) {
+      final canSwapLive = isLive && settings.liveFormat == LiveStreamFormat.auto && !_manualFormatSwapped;
+      final swappedUrl = canSwapLive ? StreamFallback.swapLiveExtension(url) : null;
+      final altAgents = channelUa == null ? StreamFallback.alternateUserAgents(userAgent) : const <String>[];
+
+      if (attempt == 1 && swappedUrl != null) {
+        url = swappedUrl;
+        liveExt = StreamFallback.formatLabelOf(url) == 'HLS' ? 'm3u8' : 'ts';
+        hint = 'Wechsle automatisch auf ${liveExt == 'm3u8' ? 'HLS' : 'MPEG-TS'} …';
+      } else if (attempt == 2 && altAgents.isNotEmpty) {
+        userAgent = altAgents.first;
+        hint = 'Teste kompatiblen User-Agent …';
+      } else if (attempt == 3 && swappedUrl != null && altAgents.isNotEmpty) {
+        url = swappedUrl;
+        liveExt = StreamFallback.formatLabelOf(url) == 'HLS' ? 'm3u8' : 'ts';
+        userAgent = altAgents.first;
+        hint = 'Teste ${liveExt == 'm3u8' ? 'HLS' : 'MPEG-TS'} mit alternativem User-Agent …';
+      } else if (attempt >= 3 && altAgents.length > 1) {
+        userAgent = altAgents[1];
+        hint = 'Teste weiteren User-Agent …';
+      }
+    }
+
+    return (url: url, userAgent: userAgent, liveExt: liveExt, hint: hint);
+  }
+
   Future<void> _open() async {
     _flushWatch();
     _viewingTime.resetSample();
     _resumeReady = false;
     final channel = state.channel!;
-    final resume = channel.type == ContentType.live ? null : ref.read(personalLibraryProvider).resumeFor(channel);
+    final isLive = channel.type == ContentType.live;
+    final resume = isLive ? null : ref.read(personalLibraryProvider).resumeFor(channel);
     final startAt = resume == null || resume.done ? null : resume.position;
     final session = ++_session;
+    final attempt = state.retryAttempt;
     _cancelTimers();
-    state = state.copyWith(isLoading: true, error: () => null, retryCountdown: () => null);
+
+    final plan = _planAttempt(channel, attempt);
+    _pendingLiveExt = plan.liveExt;
+    _pendingUserAgent = plan.userAgent;
+
+    state = state.copyWith(
+      isLoading: true,
+      error: () => null,
+      retryCountdown: () => null,
+      activeFormat: () => StreamFallback.formatLabelOf(plan.url),
+      statusHint: () => plan.hint ?? state.statusHint,
+    );
 
     _watchdog = Timer(_startTimeout, () {
       if (session == _session && state.isLoading) {
@@ -322,26 +522,41 @@ class PlayerController extends Notifier<PlaybackState> {
           ? null
           : channel.streamUrl.startsWith('/')
           ? channel.streamUrl
-          : channel.type == ContentType.live
+          : isLive
           ? null
           : ref.read(downloadsProvider.notifier).localPathFor(channel);
       state = state.copyWith(playingOffline: local != null);
       if (local == null) await ref.read(networkGuardProvider).ensureAllowed();
-      // Getarnter User-Agent auch für libmpv (gilt für Video- und angehängte Tonspuren).
-      await _setMpvOption('user-agent', ref.read(userAgentProvider));
+
+      // Puffer, Hardware-Dekodierung und Reconnect-Parameter für Live vs. VOD setzen.
+      await _applyMpvTuning(isLive: isLive);
+      // Getarnter User-Agent & optionaler Referer auch für libmpv (gilt für Video- und Tonspuren).
+      await _setMpvOption('user-agent', plan.userAgent);
+      await _setMpvOption('referrer', channel.httpHeaders['Referer'] ?? '');
       if (session != _session) return;
+
+      final requestHeaders = <String, String>{
+        ...channel.httpHeaders,
+        'User-Agent': plan.userAgent,
+      };
       // Im Browser spielt der Fernseher HLS selbst ab, samt separater Tonspuren.
       // Auf webOS läuft der Stream über den Hilfsdienst, damit der getarnte User-Agent gilt.
       final stream = local != null
           ? ResolvedStream(local)
           : kIsWeb
-          ? ResolvedStream(proxiedUrl(channel.streamUrl, userAgent: ref.read(userAgentProvider)))
-          : await _hlsResolver.resolve(channel.streamUrl, ref.read(httpClientProvider));
+          ? ResolvedStream(proxiedUrl(plan.url, userAgent: plan.userAgent))
+          : await _hlsResolver.resolve(plan.url, ref.read(iptvHttpClientProvider), headers: requestHeaders);
       if (session != _session) return;
       // stop() setzt Breite und Position zurück, damit alte Werte nicht als Start zählen.
       await player.stop();
       if (session != _session) return;
-      await player.open(Media(stream.url, start: startAt));
+      await player.open(
+        Media(
+          stream.url,
+          start: startAt,
+          httpHeaders: local != null ? null : requestHeaders,
+        ),
+      );
       if (session == _session) {
         _acceptStartEvents = true;
         _openedAt = DateTime.now();
@@ -349,6 +564,10 @@ class PlayerController extends Notifier<PlaybackState> {
       for (final (i, audio) in stream.audio.indexed) {
         if (session != _session) return;
         await mpvCommand(player, ['audio-add', audio.url, i == 0 ? 'select' : 'auto', audio.name, ?audio.language]);
+      }
+      for (final sub in stream.subtitles) {
+        if (session != _session) return;
+        await mpvCommand(player, ['sub-add', sub.url, 'auto', sub.name, ?sub.language]);
       }
     } catch (e) {
       if (session != _session) return;
@@ -374,6 +593,7 @@ class PlayerController extends Notifier<PlaybackState> {
       isLoading: false,
       error: () => '${const KillSwitchException()}\nVerbinde dein VPN und versuche es erneut.',
       retryCountdown: () => null,
+      statusHint: () => null,
     );
   }
 
@@ -420,7 +640,22 @@ class PlayerController extends Notifier<PlaybackState> {
     if (!_acceptStartEvents || (!state.isLoading && !state.hasError)) return;
     _watchdog?.cancel();
     _resumeReady = true;
-    state = state.copyWith(isLoading: false, error: () => null, retryAttempt: 0, retryCountdown: () => null);
+    // Wenn ein automatischer Fallback erfolgreich war, merken wir ihn für diese Playlist,
+    // damit der nächste Sender sofort flüssig im funktionierenden Format startet.
+    final playlistId = _watchPlaylistId;
+    if (playlistId != null) {
+      if (_pendingLiveExt != null) _learnedLiveExt[playlistId] = _pendingLiveExt!;
+      if (_pendingUserAgent != null && _pendingUserAgent != ref.read(userAgentProvider)) {
+        _learnedUserAgent[playlistId] = _pendingUserAgent!;
+      }
+    }
+    state = state.copyWith(
+      isLoading: false,
+      error: () => null,
+      retryAttempt: 0,
+      retryCountdown: () => null,
+      statusHint: () => null,
+    );
   }
 
   void _onError(String message) {
@@ -436,18 +671,20 @@ class PlayerController extends Notifier<PlaybackState> {
     final friendly = _describe(message);
 
     if (!state.autoRetry || attempt > maxRetries) {
-      state = state.copyWith(isLoading: false, error: () => friendly, retryCountdown: () => null);
+      state = state.copyWith(isLoading: false, error: () => friendly, retryCountdown: () => null, statusHint: () => null);
       return;
     }
 
-    // Wartezeit wächst mit jedem Versuch: 3 s, 6 s, 9 s.
-    var remaining = 3 * attempt;
+    // Beim ersten Format-/UA-Fallback schnell umschalten (1 s), sonst sanft steigern (2 s, 4 s, 6 s).
+    final plan = _planAttempt(state.channel!, attempt);
+    var remaining = attempt == 1 && plan.hint != null ? 1 : 2 * attempt;
     final session = _session;
     state = state.copyWith(
       isLoading: false,
       error: () => friendly,
       retryAttempt: attempt,
       retryCountdown: () => remaining,
+      statusHint: () => plan.hint,
     );
     _retryTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (session != _session) return timer.cancel();

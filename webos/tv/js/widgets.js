@@ -32,6 +32,8 @@
     this.index = 0;
     this.active = false;
     this.nodes = [];
+    this.prevFocused = null;
+    this.prevSelected = null;
     this.el.addEventListener('wheel', (e) => {
       if (this.options.scrollContainer) return;
       this.el.scrollTop += e.deltaY;
@@ -42,7 +44,10 @@
   VList.prototype.setItems = function (items, index) {
     this.items = items;
     this.index = Math.max(0, Math.min(index || 0, items.length - 1));
+    this.prevFocused = null;
+    this.prevSelected = null;
     App.clear(this.el);
+    const frag = document.createDocumentFragment ? document.createDocumentFragment() : null;
     this.nodes = items.map((item, i) => {
       const node = this.options.render(item, i);
       node.classList.add('vitem');
@@ -57,9 +62,11 @@
         this.focusIndex(i, true);
         this.activate();
       });
-      this.el.appendChild(node);
+      if (frag) frag.appendChild(node);
+      else this.el.appendChild(node);
       return node;
     });
+    if (frag) this.el.appendChild(frag);
     this.refresh(false);
   };
 
@@ -82,11 +89,16 @@
   };
 
   VList.prototype.refresh = function (scroll) {
-    this.nodes.forEach((node, i) => {
-      node.classList.toggle('focused', this.active && i === this.index);
-      node.classList.toggle('selected', i === this.index);
-    });
-    const node = this.nodes[this.index];
+    const node = this.nodes[this.index] || null;
+    const nextFocused = this.active ? node : null;
+    if (this.prevFocused && this.prevFocused !== nextFocused) this.prevFocused.classList.remove('focused');
+    if (nextFocused && nextFocused !== this.prevFocused) nextFocused.classList.add('focused');
+    this.prevFocused = nextFocused;
+
+    if (this.prevSelected && this.prevSelected !== node) this.prevSelected.classList.remove('selected');
+    if (node && node !== this.prevSelected) node.classList.add('selected');
+    this.prevSelected = node;
+
     if (node && scroll !== false) {
       if (this.options.scrollContainer) App.revealIn(this.options.scrollContainer(), node);
       else {
@@ -111,6 +123,16 @@
 
   // ---------- Raster (nur sichtbare Zeilen im DOM) ----------
 
+  function releaseNodeImages(node) {
+    if (!node || !node.querySelectorAll) return;
+    const imgs = node.querySelectorAll('img');
+    for (let i = 0; i < imgs.length; i++) {
+      imgs[i].onload = null;
+      imgs[i].onerror = null;
+      imgs[i].src = '';
+    }
+  }
+
   function Grid(options) {
     // options: tile(item) → Element, width/height/gap in rem, onActivate, onFocus, onPointer, onSecondary
     this.options = options;
@@ -124,6 +146,10 @@
     this.top = 0;
     this.active = false;
     this.nodes = {};
+    this.prevFocused = null;
+    this._metrics = null;
+    this._lastW = 0;
+    this._lastH = 0;
     this.el.addEventListener('wheel', (e) => {
       this.scrollRows(e.deltaY > 0 ? 1 : -1);
       e.preventDefault();
@@ -134,24 +160,34 @@
     this.options.width = layout.width;
     this.options.height = layout.height;
     this.options.gap = layout.gap;
+    this._metrics = null;
   };
 
   Grid.prototype.metrics = function () {
+    const cw = this.el.clientWidth;
+    const ch = this.el.clientHeight;
     const rem = remPx();
+    if (this._metrics && cw === this._lastW && ch === this._lastH && rem === this._lastRem) return this._metrics;
     const gap = this.options.gap * rem;
-    const cols = Math.max(1, Math.floor((this.el.clientWidth + gap) / (this.options.width * rem + gap)));
+    const cols = Math.max(1, Math.floor((cw + gap) / (this.options.width * rem + gap)));
     // Kacheln strecken, damit die Spalten die volle Breite füllen (Seitenverhältnis bleibt).
-    const w = (this.el.clientWidth - (cols - 1) * gap) / cols;
+    const w = (cw - (cols - 1) * gap) / cols;
     const hgt = (w * this.options.height) / this.options.width;
-    const rows = Math.max(1, Math.floor((this.el.clientHeight + gap) / (hgt + gap)));
-    return { w: w, h: hgt, gap: gap, cols: cols, rows: rows };
+    const rows = Math.max(1, Math.floor((ch + gap) / (hgt + gap)));
+    this._lastW = cw;
+    this._lastH = ch;
+    this._lastRem = rem;
+    this._metrics = { w: w, h: hgt, gap: gap, cols: cols, rows: rows };
+    return this._metrics;
   };
 
   Grid.prototype.setItems = function (items, index) {
     this.items = items;
     this.index = Math.max(0, Math.min(index || 0, items.length - 1));
     this.top = 0;
+    Object.keys(this.nodes).forEach((i) => releaseNodeImages(this.nodes[i]));
     this.nodes = {};
+    this.prevFocused = null;
     App.clear(this.inner);
     this.ensureVisible();
     this.render();
@@ -161,22 +197,35 @@
     return this.items[this.index];
   };
 
+  Grid.prototype.updateFocus = function () {
+    const next = this.active ? this.nodes[this.index] || null : null;
+    if (this.prevFocused && this.prevFocused !== next) this.prevFocused.classList.remove('focused');
+    if (next && next !== this.prevFocused) next.classList.add('focused');
+    this.prevFocused = next;
+    this.counter.textContent = this.items.length ? this.index + 1 + ' / ' + this.items.length : '';
+  };
+
   Grid.prototype.setActive = function (active) {
     this.active = active;
-    this.render();
+    if (Object.keys(this.nodes).length) this.updateFocus();
+    else this.render();
   };
 
   Grid.prototype.ensureVisible = function () {
     const m = this.metrics();
+    const prevTop = this.top;
     const row = Math.floor(this.index / m.cols);
     if (row < this.top) this.top = row;
     if (row >= this.top + m.rows) this.top = row - m.rows + 1;
+    return this.top !== prevTop;
   };
 
   Grid.prototype.scrollRows = function (delta) {
     const m = this.metrics();
     const maxTop = Math.max(0, Math.ceil(this.items.length / m.cols) - m.rows);
-    this.top = Math.max(0, Math.min(this.top + delta, maxTop));
+    const next = Math.max(0, Math.min(this.top + delta, maxTop));
+    if (next === this.top) return;
+    this.top = next;
     this.render();
   };
 
@@ -185,13 +234,15 @@
     const first = this.top * m.cols;
     const last = Math.min(this.items.length, (this.top + m.rows + 1) * m.cols);
     const keep = {};
+    const frag = document.createDocumentFragment ? document.createDocumentFragment() : null;
     for (let i = first; i < last; i++) {
       let node = this.nodes[i];
       if (!node) {
         node = this.options.tile(this.items[i]);
         node.classList.add('tile');
         this.bindPointer(node, i);
-        this.inner.appendChild(node);
+        if (frag) frag.appendChild(node);
+        else this.inner.appendChild(node);
       }
       // Versteckte Bereiche messen zunächst 0 px. Beim Einblenden und nach
       // einer Fensteränderung auch bereits vorhandene Kacheln neu bemessen.
@@ -199,15 +250,19 @@
       node.style.height = m.h + 'px';
       const col = i % m.cols;
       const row = Math.floor(i / m.cols) - this.top;
-      node.style.transform = 'translate(' + col * (m.w + m.gap) + 'px,' + row * (m.h + m.gap) + 'px)';
-      node.classList.toggle('focused', this.active && i === this.index);
+      node.style.transform = 'translate3d(' + Math.round(col * (m.w + m.gap)) + 'px,' + Math.round(row * (m.h + m.gap)) + 'px,0)';
       keep[i] = node;
     }
+    if (frag && frag.childNodes.length) this.inner.appendChild(frag);
     Object.keys(this.nodes).forEach((i) => {
-      if (!keep[i]) this.inner.removeChild(this.nodes[i]);
+      if (!keep[i]) {
+        releaseNodeImages(this.nodes[i]);
+        this.inner.removeChild(this.nodes[i]);
+      }
     });
     this.nodes = keep;
-    this.counter.textContent = this.items.length ? this.index + 1 + ' / ' + this.items.length : '';
+    this.prevFocused = null;
+    this.updateFocus();
   };
 
   Grid.prototype.bindPointer = function (node, i) {
@@ -216,7 +271,7 @@
       if (this.options.onPointer) this.options.onPointer();
       if (i !== this.index) {
         this.index = i;
-        this.render();
+        this.updateFocus();
         if (this.options.onFocus) this.options.onFocus(this.current(), i);
       }
     });
@@ -231,8 +286,9 @@
   Grid.prototype.focusIndex = function (index) {
     if (!this.items.length) return;
     this.index = Math.max(0, Math.min(index, this.items.length - 1));
-    this.ensureVisible();
-    this.render();
+    const scrolled = this.ensureVisible();
+    if (scrolled || !this.nodes[this.index]) this.render();
+    else this.updateFocus();
     if (this.options.onFocus) this.options.onFocus(this.current(), this.index);
   };
 
@@ -267,12 +323,17 @@
     this.nodes = [];
     this.index = 0;
     this.active = false;
+    this.prevFocused = null;
+    this.prevSelected = null;
   }
 
   Row.prototype.setItems = function (items, index) {
     this.items = items;
     this.index = Math.max(0, Math.min(index || 0, items.length - 1));
+    this.prevFocused = null;
+    this.prevSelected = null;
     App.clear(this.el);
+    const frag = document.createDocumentFragment ? document.createDocumentFragment() : null;
     this.nodes = items.map((item, i) => {
       const node = this.options.render(item, i);
       node.addEventListener('mousemove', () => {
@@ -286,9 +347,11 @@
         this.focusIndex(i, true);
         this.activate();
       });
-      this.el.appendChild(node);
+      if (frag) frag.appendChild(node);
+      else this.el.appendChild(node);
       return node;
     });
+    if (frag) this.el.appendChild(frag);
     this.refresh(false);
   };
 
@@ -309,12 +372,17 @@
   };
 
   Row.prototype.refresh = function (scroll) {
-    this.nodes.forEach((node, i) => {
-      node.classList.toggle('focused', this.active && i === this.index);
-      node.classList.toggle('selected', i === this.index);
-    });
+    const node = this.nodes[this.index] || null;
+    const nextFocused = this.active ? node : null;
+    if (this.prevFocused && this.prevFocused !== nextFocused) this.prevFocused.classList.remove('focused');
+    if (nextFocused && nextFocused !== this.prevFocused) nextFocused.classList.add('focused');
+    this.prevFocused = nextFocused;
+
+    if (this.prevSelected && this.prevSelected !== node) this.prevSelected.classList.remove('selected');
+    if (node && node !== this.prevSelected) node.classList.add('selected');
+    this.prevSelected = node;
+
     // Nur waagerecht mitscrollen; senkrecht kümmert sich die Seite.
-    const node = this.nodes[this.index];
     if (node && scroll !== false && this.el.scrollWidth > this.el.clientWidth) {
       this.el.scrollLeft = Math.max(0, node.offsetLeft - (this.el.clientWidth - node.offsetWidth) / 2);
     }

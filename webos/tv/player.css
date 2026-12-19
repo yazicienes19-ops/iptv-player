@@ -5,7 +5,7 @@
 .player .player-overlay:not(.show) { visibility: hidden; }
 .player-header { display: flex; align-items: center; padding: 2rem 2.5rem; }
 .player-heading { flex: 1; min-width: 0; padding: 0 1.5rem; }
-.player-title { font-size: 1.7rem; line-height: 1.3; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.player-title { font-size: 1.7rem; line-height: 1.3; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player-subtitle { font-size: .8rem; line-height: 1.7; letter-spacing: .14em; color: rgba(255,255,255,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player-clock { margin-left: 1rem; font-size: 1rem; color: rgba(255,255,255,.75); }
 .player-control { border: 0; border-radius: 50%; background: transparent; color: #fff; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; height: 3rem; min-width: 3rem; padding: .65rem; cursor: pointer; font: inherit; transition: background .15s, transform .15s; }
@@ -46,7 +46,7 @@
 .player-volume::-moz-range-track { height: .2rem; background: rgba(255,255,255,.55); }
 .player-volume::-moz-range-thumb { width: .7rem; height: .7rem; background: #fff; border-radius: 50%; border: 0; }
 .player-volume:focus { outline: 2px solid #fff; outline-offset: .3rem; }
-.player-speed { font-size: 1rem; font-weight: 650; }
+.player-speed { font-size: 1rem; font-weight: 700; }
 .player-next { border-radius: .4rem; font-size: .9rem; }
 .player-next .control-label { margin-left: .6rem; }
 .player-live-info { font-size: 1.2rem; margin-bottom: 1.5rem; }
@@ -54,13 +54,13 @@
 .player-unlock .player-icon { margin-right: .7rem; }
 .player.is-locked .player-overlay { visibility: hidden; pointer-events: none; }
 .player.is-locked .player-error .player-control { display: none; }
-.player-track-menu { position: absolute; right: 3rem; bottom: 10rem; width: 20rem; max-height: 50vh; overflow-y: auto; background: rgba(24,24,24,.98); border: 1px solid rgba(255,255,255,.15); border-radius: .6rem; padding: 1rem; box-shadow: 0 12px 60px rgba(0,0,0,.6); }
+.player-track-menu { position: absolute; right: 3rem; bottom: 10rem; width: 20rem; max-height: 50vh; overflow-y: auto; background: rgba(24,24,24,.98); border: 1px solid rgba(255,255,255,.15); border-radius: .6rem; padding: 1rem; }
 .track-heading { color: rgba(255,255,255,.6); font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; padding: .8rem; }
 .player-control.track-choice { display: block; width: 100%; height: auto; min-height: 2.8rem; border-radius: .25rem; text-align: left; padding: .8rem; font-size: 1rem; }
 .player .player-error { z-index: 4; width: 36rem; margin-left: -18rem; padding: 2rem; border: 1px solid rgba(255,255,255,.15); border-radius: .8rem; }
 .player .player-error .title { font-size: 1.3rem; }
 .player .player-error .hint { font-size: 1rem; }
-.player-error .player-control { border-radius: .3rem; background: #fff; color: #111; margin-top: 1.5rem; padding: .7rem 1.25rem; font-weight: 650; }
+.player-error .player-control { border-radius: .3rem; background: #fff; color: #111; margin-top: 1.5rem; padding: .7rem 1.25rem; font-weight: 700; }
 .player .spinner { z-index: 2; width: 3rem; height: 3rem; margin: -1.5rem 0 0 -1.5rem; border-width: .25rem; }
 @media (max-width: 700px) {
   .player-header { padding: 1rem; }

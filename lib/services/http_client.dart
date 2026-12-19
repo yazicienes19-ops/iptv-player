@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import 'http_adapter.dart';
 import 'network_security.dart';
 import 'webos.dart';
 
@@ -10,10 +11,18 @@ Dio createHttpClient({
   required NetworkGuard guard,
   Duration connectTimeout = const Duration(seconds: 15),
   Duration receiveTimeout = const Duration(seconds: 60),
+  bool allowBadCertificates = false,
 }) {
   final dio = Dio(
-    BaseOptions(connectTimeout: connectTimeout, receiveTimeout: receiveTimeout, headers: {'User-Agent': userAgent}),
+    BaseOptions(
+      connectTimeout: connectTimeout,
+      receiveTimeout: receiveTimeout,
+      followRedirects: true,
+      maxRedirects: 8,
+      headers: {'User-Agent': userAgent},
+    ),
   );
+  configureHttpAdapter(dio, allowBadCertificates: allowBadCertificates);
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) async {

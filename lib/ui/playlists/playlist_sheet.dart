@@ -33,8 +33,28 @@ class _PlaylistSheet extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text('Playlists', style: Theme.of(context).textTheme.titleLarge),
+            padding: const EdgeInsets.fromLTRB(24, 0, 16, 8),
+            child: Row(
+              children: [
+                Expanded(child: Text('Playlists', style: Theme.of(context).textTheme.titleLarge)),
+                if (activeId != null)
+                  TextButton.icon(
+                    onPressed: () {
+                      refreshActivePlaylist(ref);
+                      Navigator.of(context).pop();
+                      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+                        const SnackBar(
+                          content: Text('Playlist wird neu geladen …'),
+                          duration: Duration(seconds: 2),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Aktualisieren'),
+                  ),
+              ],
+            ),
           ),
           for (final playlist in state.playlists)
             ListTile(

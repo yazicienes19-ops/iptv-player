@@ -16,6 +16,7 @@ import '../../services/imdb_catalog.dart';
 import '../../services/personal_library.dart';
 import '../browse/browse_view.dart';
 import '../browse/poster_card.dart';
+import '../effects.dart';
 import '../theme.dart';
 import '../widgets/channel_views.dart';
 import '../widgets/glass.dart';
@@ -524,7 +525,7 @@ class _ScrollingBackdrop extends StatelessWidget {
             final offset = controller.hasClients ? controller.offset : 0.0;
             final t = (offset / fadeDistance.clamp(1, double.infinity)).clamp(0.0, 1.0);
             // In Stufen weichzeichnen, damit nicht jedes Scroll-Pixel einen neuen Filter baut.
-            final sigma = (t * 6).round() * 4.0;
+            final sigma = Effects.reduced ? 0.0 : (t * 6).round() * 4.0;
             final blurred = sigma == 0
                 ? child!
                 : ImageFiltered(

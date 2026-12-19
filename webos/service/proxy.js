@@ -26,8 +26,9 @@ var WWW = path.join(__dirname, 'www');
 // Direkt aus dem Checkout starten; im TV-Paket liegt die Oberfläche in www/.
 if (!fs.existsSync(WWW)) WWW = path.resolve(__dirname, '../tv');
 var SESSION_TOKEN = crypto.randomBytes(24).toString('hex');
-var MAX_REDIRECTS = 5;
+var MAX_REDIRECTS = 6;
 var UPSTREAM_TIMEOUT_MS = 30000;
+var PLAYLIST_TIMEOUT_MS = 120000;
 // Ohne Lebenszeichen der App (alle 60 s) beendet sich der Dienst.
 var IDLE_MS = 5 * 60 * 1000;
 
@@ -35,6 +36,18 @@ var IDLE_MS = 5 * 60 * 1000;
 // „self signed certificate in certificate chain“). Deshalb liegt eine aktuelle
 // Liste bei (cacert.pem, aus scripts/build_webos.sh).
 var CA = loadCertificates(path.join(__dirname, 'cacert.pem'));
+
+// Gemeinsame Keep-Alive-Agents: Ohne gemeinsamen https.Agent baut Node 0.12
+// bei JEDER HTTPS-Anfrage (jedes HLS-Segment, jedes Logo) einen neuen SSL_CTX
+// und parst alle ~140 Stammzertifikate neu — das bremste HTTPS auf ~4 Mbit/s.
+var httpAgent = http.Agent
+  ? new http.Agent({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: 32, maxFreeSockets: 16 })
+  : undefined;
+var httpsAgent = https.Agent
+  ? new https.Agent({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: 32, maxFreeSockets: 16, ca: CA, rejectUnauthorized: false })
+  : undefined;
+
+var activeStreams = 0;
 
 function loadCertificates(file) {
   try {
@@ -113,19 +126,51 @@ function sendPlaylist(res, response, address, ua) {
   });
 }
 
+function isMediaUrl(address) {
+  return /\.(ts|m2ts|mp4|mkv|avi|mov|webm|m4s|aac|mp3|jpg|jpeg|png|webp|gif)(\?|$)/i.test(address || '');
+}
+
+function isCatalogApiUrl(address) {
+  return /player_api\.php|get\.php|\.m3u(\?|$)/i.test(address || '');
+}
+
 function proxy(req, res, query) {
   var target = query.u;
   if (typeof target !== 'string' || !/^https?:\/\//i.test(target)) return sendError(res, 400, 'Ungültige Stream-Adresse');
   if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 405, 'Nur GET');
   if (query.ua && (typeof query.ua !== 'string' || /[\r\n]/.test(query.ua))) return sendError(res, 400, 'Ungültiger User-Agent');
 
-  var headers = { 'Accept': req.headers.accept || '*/*', 'Accept-Encoding': 'gzip' };
+  var headers = { 'Accept': req.headers.accept || '*/*' };
+  // Kein gzip für Video-Streams oder Range-Anfragen (spart CPU und verhindert kaputtes Spulen).
+  if (!req.headers.range && !isMediaUrl(target)) headers['Accept-Encoding'] = 'gzip';
   if (query.ua) headers['User-Agent'] = query.ua;
   if (req.headers.range) headers['Range'] = req.headers.range;
   // TMDB-Lesetoken (v4) kommt als Bearer-Kopf.
   if (req.headers.authorization) headers['Authorization'] = req.headers.authorization;
 
-  function fetch(address, redirects) {
+  if (res.socket && res.socket.setNoDelay) res.socket.setNoDelay(true);
+  if (res.on) res.on('error', function () {});
+
+  var currentUpstream = null;
+  var closed = false;
+  var tracked = false;
+  function releaseStream() {
+    if (!tracked) return;
+    tracked = false;
+    activeStreams = Math.max(0, activeStreams - 1);
+    lastSeen = Date.now();
+  }
+  if (res.on) {
+    res.on('close', function () {
+      closed = true;
+      releaseStream();
+      if (currentUpstream) currentUpstream.abort();
+    });
+    res.on('finish', releaseStream);
+  }
+
+  function fetch(address, redirects, originHost) {
+    if (closed) return;
     var options;
     try {
       options = url.parse(address);
@@ -136,13 +181,25 @@ function proxy(req, res, query) {
     } catch (e) {
       return sendError(res, redirects ? 502 : 400, 'Ungültige Stream-Adresse');
     }
+    var reqHeaders = {};
+    Object.keys(headers).forEach(function (k) {
+      if (k === 'Authorization' && originHost && options.host !== originHost) return;
+      reqHeaders[k] = headers[k];
+    });
     options.method = req.method;
-    options.headers = headers;
-    if (CA && options.protocol === 'https:') options.ca = CA;
-    var client = options.protocol === 'https:' ? https : http;
+    options.headers = reqHeaders;
+    var isHttps = options.protocol === 'https:';
+    if (isHttps && httpsAgent) options.agent = httpsAgent;
+    else if (!isHttps && httpAgent) options.agent = httpAgent;
+    else if (CA && isHttps) options.ca = CA;
+    var client = isHttps ? https : http;
     var upstream;
     try {
       upstream = client.request(options, function (response) {
+        if (closed) {
+          response.resume();
+          return;
+        }
         var location = response.headers.location;
         if (response.statusCode >= 300 && response.statusCode < 400 && location) {
           response.resume();
@@ -153,36 +210,53 @@ function proxy(req, res, query) {
           } catch (e) {
             return sendError(res, 502, 'Ungültige Weiterleitung');
           }
-          return fetch(nextAddress, redirects + 1);
+          return fetch(nextAddress, redirects + 1, originHost || options.host);
         }
-        if (response.statusCode < 300 && isPlaylist(address, response.headers['content-type'])) {
+        if (req.method !== 'HEAD' && response.statusCode < 300 && isPlaylist(address, response.headers['content-type'])) {
           return sendPlaylist(res, response, address, query.ua);
         }
+        // Sobald Medien-Header da sind, kein 30s-Idle-Timeout mehr (sonst bricht pausiertes VOD ab).
+        if (upstream.setTimeout) upstream.setTimeout(0);
+        if (!tracked) {
+          tracked = true;
+          activeStreams++;
+        }
         var out = {};
-        ['content-type', 'content-length', 'content-encoding', 'content-range', 'accept-ranges', 'last-modified']
+        ['content-type', 'content-length', 'content-encoding', 'content-range', 'accept-ranges', 'last-modified', 'etag', 'cache-control']
           .forEach(function (name) {
             if (response.headers[name]) out[name] = response.headers[name];
           });
+        // Logos und Poster im Browser-Cache halten, statt Node 0.12 beim Scrollen zu überlasten.
+        if (!out['cache-control'] && /^image\//i.test(out['content-type'] || '')) {
+          out['cache-control'] = 'public, max-age=86400';
+        }
         res.writeHead(response.statusCode, out);
-        response.on('error', function () { sendError(res, 502, 'Stream wurde unterbrochen'); });
+        response.on('error', function () {
+          releaseStream();
+          sendError(res, 502, 'Stream wurde unterbrochen');
+        });
         response.pipe(res);
       });
     } catch (e) {
       return sendError(res, 400, 'Ungültige Stream-Anfrage');
     }
-    upstream.setTimeout(UPSTREAM_TIMEOUT_MS, function () {
-      upstream.abort();
-      sendError(res, 504, 'Zeitüberschreitung');
-    });
+    currentUpstream = upstream;
+    var timeoutMs = isCatalogApiUrl(address) ? PLAYLIST_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS;
+    if (upstream.setTimeout) {
+      upstream.setTimeout(timeoutMs, function () {
+        upstream.abort();
+        releaseStream();
+        sendError(res, 504, 'Zeitüberschreitung');
+      });
+    }
     upstream.on('error', function (e) {
-      sendError(res, 502, 'Server nicht erreichbar: ' + e.message);
+      releaseStream();
+      if (!closed) sendError(res, 502, 'Server nicht erreichbar: ' + e.message);
     });
-    // Bricht die App ab (z. B. Logo nicht mehr sichtbar), auch oben abbrechen.
-    res.on('close', function () { upstream.abort(); });
     upstream.end();
   }
 
-  fetch(target, 0);
+  fetch(target, 0, null);
 }
 
 function serveFile(req, res, pathname) {
@@ -272,6 +346,7 @@ function ensureServer(callback) {
   waiting.push(callback);
   if (server) return;
   server = http.createServer(handle);
+  server.timeout = 0;
   server.on('error', function (e) {
     server = null;
     var pending = waiting;
@@ -285,8 +360,14 @@ function ensureServer(callback) {
     pending.forEach(function (cb) { cb(null); });
   });
   setInterval(function () {
-    if (Date.now() - lastSeen > IDLE_MS && onIdle) onIdle();
+    if (activeStreams === 0 && Date.now() - lastSeen > IDLE_MS && onIdle) onIdle();
   }, 30000);
+}
+
+if (typeof process !== 'undefined' && process.on) {
+  process.on('uncaughtException', function () {
+    // Abgebrochene Client-Sockets beim schnellen Zappen dürfen den Dienst nicht beenden.
+  });
 }
 
 var Service;

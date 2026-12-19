@@ -86,6 +86,16 @@ final httpClientProvider = Provider<Dio>(
   (ref) => createHttpClient(userAgent: ref.watch(userAgentProvider), guard: ref.watch(networkGuardProvider)),
 );
 
+/// HTTP-Client für IPTV-Anbieter (Xtream, M3U, HLS): akzeptiert auch
+/// selbstsignierte Zertifikate, die viele IPTV-Server nutzen.
+final iptvHttpClientProvider = Provider<Dio>(
+  (ref) => createHttpClient(
+    userAgent: ref.watch(userAgentProvider),
+    guard: ref.watch(networkGuardProvider),
+    allowBadCertificates: true,
+  ),
+);
+
 final playlistLoaderProvider = Provider(
   (ref) => PlaylistLoader(
     dio: createHttpClient(
@@ -93,6 +103,7 @@ final playlistLoaderProvider = Provider(
       guard: ref.watch(networkGuardProvider),
       connectTimeout: const Duration(seconds: 20),
       receiveTimeout: const Duration(minutes: 3),
+      allowBadCertificates: true,
     ),
   ),
 );
@@ -152,8 +163,19 @@ final activePlaylistProvider = Provider<PlaylistCredentials?>((ref) => ref.watch
 
 final xtreamApiProvider = Provider<XtreamApi?>((ref) {
   final playlist = ref.watch(activePlaylistProvider);
-  return playlist != null && playlist.isXtream ? XtreamApi(playlist, dio: ref.watch(httpClientProvider)) : null;
+  final liveFormat = ref.watch(settingsProvider.select((s) => s.liveFormat));
+  return playlist != null && playlist.isXtream
+      ? XtreamApi(playlist, dio: ref.watch(iptvHttpClientProvider), liveFormat: liveFormat)
+      : null;
 });
+
+/// Lädt die aktive Playlist komplett neu (Kataloge + M3U).
+void refreshActivePlaylist(WidgetRef ref) {
+  ref.invalidate(m3uPlaylistProvider);
+  for (final type in ContentType.values) {
+    ref.invalidate(catalogProvider(type));
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Kataloge
@@ -225,6 +247,7 @@ Catalog borrowMissingLogos(Catalog catalog) {
             director: c.director,
             addedAt: c.addedAt,
             seriesId: c.seriesId,
+            httpHeaders: c.httpHeaders,
           ),
     ],
   );
@@ -1087,6 +1110,7 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
         guard: guard,
         connectTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 60),
+        allowBadCertificates: true,
       ),
       directory: () async {
         final dir = await directory();

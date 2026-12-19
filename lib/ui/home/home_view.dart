@@ -6,7 +6,6 @@ import '../../models/channel.dart';
 import '../../models/content_type.dart';
 import '../../player/player_controller.dart';
 import '../../providers/app_providers.dart';
-import '../../providers/imdb_providers.dart';
 import '../browse/browse_view.dart';
 import 'continue_watching.dart';
 import '../widgets/channel_views.dart';
@@ -27,7 +26,6 @@ class HomeView extends ConsumerWidget {
     final live = ref.watch(visibleChannelsProvider(ContentType.live)).value ?? const <Channel>[];
     final favorites = ref.watch(favoritesProvider);
     final imdbRows = ref.watch(imdbRowsProvider);
-    final imdb = ref.watch(imdbCatalogProvider).value;
     final mostWatched = ref.watch(mostWatchedChannelsProvider);
     final newMovies = ref.watch(newMoviesProvider);
     final recommendations = ref.watch(recommendationsProvider);
@@ -100,7 +98,7 @@ class HomeView extends ConsumerWidget {
                 leftInset: leftInset,
                 cardWidth: compact ? 168 : 220,
               ),
-            if (newMovies.isNotEmpty) ...[
+            if (newMovies.isNotEmpty)
               CategoryRow(
                 title: 'Neu in deiner Liste',
                 channels: newMovies,
@@ -108,14 +106,6 @@ class HomeView extends ConsumerWidget {
                 leftInset: leftInset,
                 posterWidth: posterWidth,
               ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(leftInset + hPad, 0, hPad, 24),
-                child: Text(
-                  'In den letzten 30 Tagen hinzugefügt oder erstmals nach dem ersten Import erkannt.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            ],
             if (favoriteVod.isNotEmpty)
               CategoryRow(
                 title: 'Meine Liste',
@@ -133,13 +123,6 @@ class HomeView extends ConsumerWidget {
                 cardWidth: compact ? 168 : 220,
               ),
             if (imdbRows.isNotEmpty) ...[
-              Padding(
-                padding: EdgeInsets.fromLTRB(leftInset + hPad, 0, hPad, 12),
-                child: Text(
-                  'IMDb · ab ${imdb?.minVotes} Stimmen · aus deiner Playlist',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
               CategoryRow(
                 title: 'Beste Filme aller Zeiten · IMDb',
                 channels: imdbRows.take(20).map((row) => row.$1).toList(),

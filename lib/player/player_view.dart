@@ -13,6 +13,7 @@ import '../models/content_type.dart';
 import '../providers/app_providers.dart';
 import '../ui/theme.dart';
 import '../ui/widgets/channel_views.dart';
+import '../ui/widgets/glass.dart';
 import '../ui/widgets/tv_focus.dart';
 import 'player_controller.dart';
 
@@ -211,6 +212,10 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
           const SingleActivator(LogicalKeyboardKey.mediaFastForward): () => seek(10),
         },
         const SingleActivator(LogicalKeyboardKey.keyF): () => interact(() => widget.onToggleFullscreen?.call()),
+        const SingleActivator(LogicalKeyboardKey.keyM): () => interact(() {
+          final vol = controller.player.state.volume;
+          controller.player.setVolume(vol == 0 ? 100 : 0);
+        }),
         const SingleActivator(LogicalKeyboardKey.escape): () => _lock.handleBack(widget.onToggleFullscreen),
         const SingleActivator(LogicalKeyboardKey.goBack): () => _lock.handleBack(widget.onToggleFullscreen),
       },
@@ -371,6 +376,14 @@ class _StatusLayer extends ConsumerWidget {
             const SizedBox(height: 12),
             Text(state.error!, textAlign: TextAlign.center),
             const SizedBox(height: 8),
+            if (state.statusHint != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                state.statusHint!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.accentGlow, fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ],
             if (state.retryCountdown != null)
               Text(
                 'Neuer Versuch ${state.retryAttempt}/${PlayerController.maxRetries} in ${state.retryCountdown} s',
@@ -388,6 +401,12 @@ class _StatusLayer extends ConsumerWidget {
                   icon: const Icon(Icons.refresh),
                   label: const Text('Jetzt erneut versuchen'),
                 ),
+                if (controller.canToggleLiveFormat)
+                  OutlinedButton.icon(
+                    onPressed: controller.toggleLiveFormat,
+                    icon: const Icon(Icons.swap_horiz_rounded, size: 18),
+                    label: Text(state.activeFormat == 'HLS' ? 'MPEG-TS testen' : 'HLS testen'),
+                  ),
                 FilterChip(
                   label: const Text('Automatisch wiederholen'),
                   selected: state.autoRetry,
@@ -400,7 +419,27 @@ class _StatusLayer extends ConsumerWidget {
       );
     }
     if (state.isLoading) {
-      return const Center(child: CircularProgressIndicator(color: Colors.white));
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(color: Colors.white),
+            if (state.statusHint != null) ...[
+              const SizedBox(height: 14),
+              Glass(
+                radius: 20,
+                blur: 14,
+                tint: const Color(0xBB07090E),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                child: Text(
+                  state.statusHint!,
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
     }
     return StreamBuilder<bool>(
       stream: ref.read(playerControllerProvider.notifier).player.stream.buffering,
@@ -461,6 +500,25 @@ class _ControlsLayer extends ConsumerWidget {
         tracks: _TrackMenu(player: player, onInteraction: onInteraction),
         speed: channel.type != ContentType.live ? _SpeedMenu(player: player, onInteraction: onInteraction) : null,
         record: channel.type == ContentType.live && !kIsWeb ? _RecordButton(onInteraction: onInteraction) : null,
+        formatBadge: controller.canToggleLiveFormat && state.activeFormat != null
+            ? Tooltip(
+                message: 'Live-Format wechseln (${state.activeFormat == 'HLS' ? 'zu MPEG-TS' : 'zu HLS'})',
+                child: TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white.withValues(alpha: 0.12),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    minimumSize: const Size(44, 32),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                  onPressed: () => interact(() => controller.toggleLiveFormat()),
+                  child: Text(
+                    state.activeFormat!,
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.5),
+                  ),
+                ),
+              )
+            : null,
         fitLabel: state.fit.label,
         onCycleFit: () => interact(controller.cycleFit),
         onNext: state.queue.length > 1 ? () => interact(controller.next) : null,
@@ -495,6 +553,7 @@ class PlaybackControls extends StatelessWidget {
     this.onQueue,
     this.speed,
     this.record,
+    this.formatBadge,
     this.showTransport = true,
   });
 
@@ -518,6 +577,9 @@ class PlaybackControls extends StatelessWidget {
 
   /// Aufnahme-Knopf (nur Live-Sender in der nativen App).
   final Widget? record;
+
+  /// Schnellwechsel zwischen HLS und MPEG-TS bei Live-Sendern.
+  final Widget? formatBadge;
   final bool showTransport;
   final String fitLabel;
   final VoidCallback onCycleFit;
@@ -560,6 +622,7 @@ class PlaybackControls extends StatelessWidget {
         );
 
         final tools = [
+          ?formatBadge,
           ?record,
           volume,
           tracks,
@@ -648,37 +711,65 @@ class PlaybackControls extends StatelessWidget {
                 Positioned(
                   left: inset,
                   right: inset,
-                  bottom: short ? 0 : 14,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (!isLive) timeline,
-                      if (wide)
-                        Row(
-                          children: [
-                            if (short && showTransport) transport(small: true),
-                            if (isLive)
-                              const Padding(
-                                padding: EdgeInsets.only(right: 16),
-                                child: Text(
-                                  '● LIVE',
-                                  style: TextStyle(color: AppColors.live, fontWeight: FontWeight.w700),
-                                ),
+                  bottom: short ? 0 : 18,
+                  child: wide
+                      ? Glass(
+                          radius: 18,
+                          blur: 20,
+                          tint: const Color(0xAA07090E),
+                          padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!isLive) timeline,
+                              Row(
+                                children: [
+                                  if (short && showTransport) transport(small: true),
+                                  if (isLive)
+                                    Container(
+                                      margin: const EdgeInsets.only(right: 14),
+                                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.live.withValues(alpha: 0.18),
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(color: AppColors.live.withValues(alpha: 0.5)),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.circle, size: 7, color: AppColors.live),
+                                          SizedBox(width: 6),
+                                          Text(
+                                            'LIVE',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w800,
+                                              letterSpacing: 0.8,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  const Spacer(),
+                                  ...tools,
+                                ],
                               ),
-                            const Spacer(),
-                            ...tools,
-                          ],
+                            ],
+                          ),
                         )
-                      else ...[
-                        if (short && showTransport) transport(small: true),
-                        // A narrow embedded player must keep every control reachable.
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(mainAxisSize: MainAxisSize.min, children: tools),
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!isLive) timeline,
+                            if (short && showTransport) transport(small: true),
+                            // A narrow embedded player must keep every control reachable.
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(mainAxisSize: MainAxisSize.min, children: tools),
+                            ),
+                          ],
                         ),
-                      ],
-                    ],
-                  ),
                 ),
               ],
             ),

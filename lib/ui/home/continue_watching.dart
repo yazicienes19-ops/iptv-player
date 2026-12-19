@@ -120,7 +120,13 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
     if (item.isSeries) {
       if (next != null) {
         final number = next.episode.number > 0 ? next.episode.number : next.season.episodes.indexOf(next.episode) + 1;
-        headline = 'S${next.season.number} F$number ${next.episode.channel.name}';
+        final rawEp = next.episode.channel.name.trim();
+        final epClean = rawEp
+            .replaceFirst(RegExp(r'^(?:S\d+\s*[-_.]?\s*E\d+|Folge\s*\d+|Episode\s*\d+)\s*[-–:.|]*\s*', caseSensitive: false), '')
+            .trim();
+        headline = epClean.isEmpty
+            ? 'Staffel ${next.season.number} · Folge $number'
+            : 'S${next.season.number} F$number $epClean';
       } else {
         headline = title.display.title;
       }
@@ -146,17 +152,27 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AnimatedScale(
-                  scale: lit ? 1.03 : 1,
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOut,
-                  child: Container(
+                  scale: lit ? 1.035 : 1,
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: _focused ? Colors.white : Colors.transparent, width: 2),
-                      boxShadow: [if (lit) const BoxShadow(color: Color(0x99000000), blurRadius: 18)],
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _focused ? Colors.white : Colors.white.withValues(alpha: lit ? 0.28 : 0.08),
+                        width: _focused ? 2 : 1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: lit ? 0.6 : 0.28),
+                          blurRadius: lit ? 24 : 12,
+                          offset: Offset(0, lit ? 10 : 6),
+                        ),
+                      ],
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(13),
                       child: AspectRatio(
                         aspectRatio: 16 / 9,
                         child: Stack(
@@ -181,37 +197,46 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                                 gradient: LinearGradient(
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
-                                  colors: [Colors.transparent, Color(0xAA000000)],
-                                  stops: [0.55, 1],
+                                  colors: [Colors.transparent, Color(0xCC07090E)],
+                                  stops: [0.45, 1],
                                 ),
                               ),
                             ),
                             Positioned(
-                              left: 10,
-                              bottom: 12,
-                              child: _starting
-                                  ? const SizedBox(
-                                      width: 24,
-                                      height: 24,
-                                      child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                                    )
-                                  : Icon(
-                                      Icons.play_arrow_rounded,
-                                      size: lit ? 36 : 32,
-                                      color: Colors.white,
-                                      shadows: const [Shadow(blurRadius: 8)],
-                                    ),
+                              left: 12,
+                              bottom: 14,
+                              child: Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: lit ? Colors.white : Colors.black.withValues(alpha: 0.6),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Colors.white.withValues(alpha: lit ? 0 : 0.28)),
+                                ),
+                                alignment: Alignment.center,
+                                child: _starting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.accent),
+                                      )
+                                    : Icon(
+                                        Icons.play_arrow_rounded,
+                                        size: 24,
+                                        color: lit ? AppColors.background : Colors.white,
+                                      ),
+                              ),
                             ),
                             Positioned(
-                              top: 6,
-                              right: 6,
+                              top: 8,
+                              right: 8,
                               child: AnimatedOpacity(
                                 opacity: lit ? 1 : 0,
                                 duration: const Duration(milliseconds: 150),
                                 child: IconButton.filled(
                                   tooltip: 'Details',
                                   style: IconButton.styleFrom(
-                                    backgroundColor: const Color(0x99000000),
+                                    backgroundColor: const Color(0xBB07090E),
                                     foregroundColor: Colors.white,
                                     minimumSize: const Size(32, 32),
                                     padding: EdgeInsets.zero,
@@ -228,8 +253,8 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                               bottom: 0,
                               child: LinearProgressIndicator(
                                 value: point?.fraction ?? 0,
-                                minHeight: 4,
-                                backgroundColor: const Color(0x55FFFFFF),
+                                minHeight: 3.5,
+                                backgroundColor: const Color(0x44FFFFFF),
                                 valueColor: const AlwaysStoppedAnimation(AppColors.accent),
                               ),
                             ),

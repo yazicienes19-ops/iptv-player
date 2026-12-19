@@ -196,7 +196,7 @@
     this.status = h('div.panel-status');
     this.categories = new App.VList({
       className: 'categories',
-      render: (c) => h('div.category', null, [h('span.cat-name', { text: c.name })]),
+      render: (c) => h('div.category', null, [h('span.cat-name', { text: App.categoryLabel(c.name) })]),
       onFocus: (c) => this.scheduleLoad(c),
       onActivate: () => this.home.zones.activate(this.grid),
       onPointer: () => this.home.zones.activate(this.categories),
@@ -209,9 +209,13 @@
       onActivate: (item) => this.open(item),
       onSecondary: (item) => {
         App.toggleFavorite(item);
-        this.grid.nodes = {};
-        App.clear(this.grid.inner);
-        this.grid.render();
+        const node = this.grid.nodes[this.grid.index];
+        if (node) {
+          const existing = node.querySelector && node.querySelector('.fav-dot');
+          const fav = App.isFavorite(item);
+          if (fav && !existing) node.appendChild(h('div.fav-dot'));
+          else if (!fav && existing) node.removeChild(existing);
+        }
       },
       onPointer: () => this.home.zones.activate(this.grid),
     });
@@ -252,7 +256,7 @@
 
   BrowsePanel.prototype.load = function (category) {
     const token = ++this.loadToken;
-    this.subtitle.textContent = category.name;
+    this.subtitle.textContent = App.categoryLabel(category.name);
     this.grid.setItems([], 0);
     this.setStatus('Lädt …');
     this.source.items(category).then(
@@ -370,9 +374,9 @@
         action: () => App.updateSettings({ liveFormat: App.settings.liveFormat === 'ts' ? 'm3u8' : 'ts' }),
       },
       {
-        label: 'Länderfilter',
-        value: () => (App.settings.countries.length ? App.settings.countries.join(', ') : 'Alle Länder'),
-        action: () => App.push(new CountryScreen(this.home)),
+        label: 'Sprache / Land',
+        value: () => App.languageSummary().label,
+        action: () => App.push(new LanguageScreen(this.home)),
       },
       {
         label: 'TMDB (Darsteller, Empfehlungen)',
@@ -405,64 +409,76 @@
     this.start();
   };
 
-  // ---------- Länderfilter ----------
+  // ---------- Sprache / Land (wie die Mac-App) ----------
 
-  function CountryScreen(home) {
-    this.recreate = () => new CountryScreen(home);
+  App.languageSummary = function () {
+    const language = App.languageByCode(App.settings.language);
+    return language ? { short: language.short, label: language.label } : { short: 'ALLE', label: 'Alle Sprachen' };
+  };
+
+  function LanguageScreen(home) {
+    this.recreate = () => new LanguageScreen(home);
     this.home = home;
-    this.chosen = App.settings.countries.slice();
     this.list = new App.VList({
-      className: 'country-list',
-      render: (c) =>
-        h('div.setting', null, [
-          h('div.setting-label', { text: c.code }),
-          h('div.setting-value', { text: c.count + (c.count === 1 ? ' Kategorie' : ' Kategorien') }),
-          h('div.check' + (this.chosen.indexOf(c.code) >= 0 ? '.on' : ''), null, [App.icon('check')]),
+      className: 'language-list',
+      render: (l) =>
+        h('div.language-option' + (l.dim ? '.dim' : ''), null, [
+          h('span.language-badge', { text: l.short }),
+          h('span.language-label', { text: l.label }),
+          h('span.language-count', { text: l.count == null ? '' : l.count ? l.count + (l.count === 1 ? ' Kategorie' : ' Kategorien') : 'nicht in deiner Liste' }),
+          h('span.check' + ((App.settings.language || null) === l.code ? '.on' : ''), null, [App.icon('check')]),
         ]),
-      onActivate: (c, i) => {
-        const at = this.chosen.indexOf(c.code);
-        if (at >= 0) this.chosen.splice(at, 1);
-        else this.chosen.push(c.code);
-        this.list.nodes[i].lastChild.classList.toggle('on', at < 0);
-        this.renderSummary();
+      onActivate: (l) => {
+        const changed = (App.settings.language || null) !== l.code;
+        App.updateSettings({ language: l.code });
+        App.pop(() => {
+          if (changed) {
+            this.home.renderLanguage();
+            this.home.reloadAll();
+          }
+        });
       },
     });
     this.list.setActive(true);
-    this.summary = h('div.panel-sub');
-    this.el = h('div.screen.sheet', null, [
-      h('div.panel-head', null, [h('div.panel-title', { text: 'Länderfilter' }), this.summary]),
-      h('div.login-hint', { text: 'OK wählt ein Land. Nichts gewählt = alle Länder. Zurück speichert.' }),
-      this.list.el,
+    this.el = h('div.screen.dialog', null, [
+      h('div.dialog-box.language-box', null, [
+        h('div.dialog-title', { text: 'Sprache / Land' }),
+        h('div.dialog-text', { text: 'Zeigt nur Sender, Filme und Serien dieser Sprache. Das macht die App auch schneller.' }),
+        this.list.el,
+      ]),
     ]);
-    this.renderSummary();
+    const quick = ['de', 'en', 'tr', 'sq'];
+    const build = (counts) => {
+      const items = [{ code: null, short: 'ALLE', label: 'Alle Sprachen', count: null }];
+      App.LANGUAGES.forEach((l) => {
+        const count = counts ? counts[l.code] || 0 : null;
+        if (quick.indexOf(l.code) >= 0 || count) items.push({ code: l.code, short: l.short, label: l.label, count: count, dim: counts && !count });
+      });
+      const current = items.map((i) => i.code).indexOf(App.settings.language || null);
+      this.list.setItems(items, Math.max(0, current));
+    };
+    build(null);
     Promise.all(['live', 'movie', 'series'].map((s) => App.provider.categories(s).catch(() => []))).then((lists) => {
       const counts = {};
-      lists.forEach((cats) =>
-        cats.forEach((c) => {
-          const code = App.countryOf(c.name);
-          if (code) counts[code] = (counts[code] || 0) + 1;
-        })
-      );
-      const items = Object.keys(counts)
-        .map((code) => ({ code: code, count: counts[code] }))
-        .sort((a, b) => b.count - a.count);
-      this.list.setItems(items, 0);
-      if (!items.length) this.summary.textContent = 'Keine Länderkürzel in den Kategorien gefunden.';
+      lists.forEach((cats) => cats.forEach((c) => {
+        const code = App.languageOf(c.name);
+        if (code) counts[code] = (counts[code] || 0) + 1;
+      }));
+      if (!this.closed) build(counts);
     });
   }
 
-  CountryScreen.prototype.renderSummary = function () {
-    this.summary.textContent = this.chosen.length ? 'Gewählt: ' + this.chosen.join(', ') : 'Alle Länder';
-  };
+  LanguageScreen.prototype.isOverlay = true;
 
-  CountryScreen.prototype.onKey = function (key) {
+  LanguageScreen.prototype.onKey = function (key) {
     return this.list.onKey(key);
   };
 
-  CountryScreen.prototype.onDestroy = function () {
-    App.updateSettings({ countries: this.chosen });
-    this.home.reloadAll();
+  LanguageScreen.prototype.onDestroy = function () {
+    this.closed = true;
   };
+
+  App.LanguageScreen = LanguageScreen;
 
   // ---------- Startseite ----------
 
@@ -486,11 +502,25 @@
       onActivate: () => this.zones.activate(this.panel.entryZone()),
       onPointer: () => this.zones.activate(this.sidebar),
     });
-    this.zones.add(this.sidebar, { right: () => this.panel && this.panel.entryZone() });
+    // Sprachwahl wie in der Mac-App, immer sichtbar oben in der Seitenleiste.
+    this.language = new App.Row({
+      className: 'lang-row',
+      render: (l) => h('div.lang-button', null, [
+        h('span.language-badge', { text: l.short }),
+        h('span.lang-label', { text: l.label }),
+        h('span.lang-caret', { text: '▾' }),
+      ]),
+      onActivate: () => App.push(new App.LanguageScreen(this)),
+      onPointer: () => this.zones.activate(this.language, true),
+    });
+    this.renderLanguage();
+    this.zones.add(this.language, { down: () => this.sidebar, right: () => this.panel && this.panel.entryZone() });
+    this.zones.add(this.sidebar, { up: () => this.language, right: () => this.panel && this.panel.entryZone() });
     this.content = h('div.content');
     this.el = h('div.screen.home', null, [
       h('div.sidebar', null, [
         h('div.brand.small', null, [h('span.brand-mark', { text: 'Ip' }), h('span', { text: 'Flix' })]),
+        this.language.el,
         this.sidebar.el,
         h('div.sidebar-foot', null, [h('span.sidebar-dot'), h('span', { text: 'Dein Programm. Dein Moment.' })]),
       ]),
@@ -502,6 +532,10 @@
     this.show(SECTIONS[index].id);
     this.zones.activate(this.sidebar);
   }
+
+  HomeScreen.prototype.renderLanguage = function () {
+    this.language.setItems([App.languageSummary()], 0);
+  };
 
   HomeScreen.prototype.createPanel = function (id) {
     if (id === 'home') return new App.DiscoverPanel(this);
@@ -555,7 +589,7 @@
     if (key === 'back') {
       if (App.isTyping()) {
         document.activeElement.blur();
-      } else if (this.zones.active !== this.sidebar) {
+      } else if (this.zones.active !== this.sidebar && this.zones.active !== this.language) {
         this.zones.activate(this.sidebar);
       } else {
         App.confirm('IpFlix beenden?', '', 'Beenden', () => window.close());

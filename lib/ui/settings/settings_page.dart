@@ -53,6 +53,81 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
             children: [
+              const _SectionTitle('Wiedergabe & Kompatibilität'),
+              _Card(
+                child: Column(
+                  children: [
+                    RadioGroup<LiveStreamFormat>(
+                      groupValue: settings.liveFormat,
+                      onChanged: (v) {
+                        if (v != null) notifier.update((s) => s.copyWith(liveFormat: v));
+                      },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+                            child: Text(
+                              'Live-Stream-Format',
+                              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                            ),
+                          ),
+                          for (final format in LiveStreamFormat.values)
+                            RadioListTile<LiveStreamFormat>(
+                              value: format,
+                              title: Text(format.label),
+                              subtitle: Text(
+                                format.description,
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1),
+                    RadioGroup<BufferProfile>(
+                      groupValue: settings.bufferProfile,
+                      onChanged: (v) {
+                        if (v != null) notifier.update((s) => s.copyWith(bufferProfile: v));
+                      },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.fromLTRB(16, 14, 16, 4),
+                            child: Text(
+                              'Puffer-Profil (gegen Ruckler)',
+                              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+                            ),
+                          ),
+                          for (final profile in BufferProfile.values)
+                            RadioListTile<BufferProfile>(
+                              value: profile,
+                              title: Text(profile.label),
+                              subtitle: Text(
+                                profile.description,
+                                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (!kIsWeb) ...[
+                      const Divider(height: 1),
+                      SwitchListTile(
+                        value: settings.hardwareDecoding,
+                        onChanged: (v) => notifier.update((s) => s.copyWith(hardwareDecoding: v)),
+                        title: const Text('Hardware-Dekodierung (GPU / VideoToolbox)'),
+                        subtitle: const Text(
+                          'Nutzt den Grafikchip für flüssige 4K/HEVC-Streams und leisen Betrieb. Nur bei Bildfehlern deaktivieren.',
+                          style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 28),
               // Im Browser (LG-Fernseher) lässt sich kein VPN erkennen.
               if (!kIsWeb) ...[
                 const _SectionTitle('Netzwerk & VPN'),

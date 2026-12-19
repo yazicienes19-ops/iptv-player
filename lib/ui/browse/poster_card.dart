@@ -99,16 +99,17 @@ class _PosterCardState extends ConsumerState<PosterCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AnimatedScale(
-                scale: _lit ? 1.035 : 1,
+                scale: _lit ? 1.045 : 1,
                 duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOut,
+                curve: Curves.easeOutCubic,
                 child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
                   // Feine Lichtkante; bei Fokus (Fernbedienung) kräftig weiß.
                   foregroundDecoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(PosterCard.radius),
                     border: Border.all(
-                      color: _focused ? Colors.white : Colors.white.withValues(alpha: _lit ? 0.3 : 0.08),
+                      color: _focused ? Colors.white : Colors.white.withValues(alpha: _lit ? 0.34 : 0.09),
                       width: _focused ? 2.5 : 1,
                     ),
                   ),
@@ -117,9 +118,9 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                     borderRadius: BorderRadius.circular(PosterCard.radius),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: _lit ? 0.5 : 0.2),
-                        blurRadius: _lit ? 24 : 12,
-                        offset: const Offset(0, 8),
+                        color: Colors.black.withValues(alpha: _lit ? 0.65 : 0.25),
+                        blurRadius: _lit ? 28 : 12,
+                        offset: Offset(0, _lit ? 14 : 6),
                       ),
                     ],
                   ),
@@ -132,7 +133,7 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                         children: [
                           MediaImage(
                             url: channel.logo,
-                            cacheWidth: (widget.width * dpr * 1.1).round(),
+                            cacheWidth: (widget.width * dpr * 1.15).round(),
                             placeholder: TitlePlaceholder(
                               title: channel.display.title,
                               year: channel.display.year,
@@ -144,7 +145,7 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                               gradient: LinearGradient(
                                 begin: Alignment.center,
                                 end: Alignment.bottomCenter,
-                                colors: [Colors.transparent, Color(0x66090B10)],
+                                colors: [Colors.transparent, Color(0x8007090E)],
                               ),
                             ),
                           ),
@@ -153,10 +154,10 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                               top: 8,
                               right: 8,
                               child: DecoratedBox(
-                                decoration: BoxDecoration(color: Color(0xD9090B10), shape: BoxShape.circle),
+                                decoration: BoxDecoration(color: Color(0xD907090E), shape: BoxShape.circle),
                                 child: Padding(
                                   padding: EdgeInsets.all(5),
-                                  child: Icon(Icons.check_rounded, color: Colors.white, size: 15),
+                                  child: Icon(Icons.check_rounded, color: Colors.white, size: 14),
                                 ),
                               ),
                             ),
@@ -166,15 +167,16 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                               left: 8,
                               child: DecoratedBox(
                                 decoration: BoxDecoration(
-                                  color: const Color(0xF0E6B91E),
-                                  borderRadius: BorderRadius.circular(4),
+                                  color: AppColors.gold,
+                                  borderRadius: BorderRadius.circular(5),
+                                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 6)],
                                 ),
                                 child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                                   child: Text(
                                     'IMDb ${imdb.rating.toStringAsFixed(1)}',
                                     style: const TextStyle(
-                                      color: Color(0xFF171717),
+                                      color: Color(0xFF101218),
                                       fontWeight: FontWeight.w800,
                                       fontSize: 10,
                                     ),
@@ -192,9 +194,9 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                                 child: Glass(
                                   radius: 6,
                                   blur: 12,
-                                  tint: const Color(0x99000000),
+                                  tint: const Color(0xAA07090E),
                                   border: false,
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                                   child: Text(
                                     seasonSummary(seasons),
                                     maxLines: 1,
@@ -203,24 +205,26 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                                   ),
                                 ),
                               ),
+                            )
+                          else if (name.qualities.isNotEmpty)
+                            Positioned(
+                              left: 8,
+                              bottom: 8,
+                              child: QualityBadge(tag: name.qualities.first),
                             ),
                           if (_lit)
-                            const DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [Colors.transparent, Color(0x99000000)],
+                            Positioned(
+                              right: 8,
+                              bottom: 8,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.94),
+                                  shape: BoxShape.circle,
+                                  boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 12)],
                                 ),
-                              ),
-                              child: Align(
-                                alignment: Alignment.center,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(color: Color(0xF2FFFFFF), shape: BoxShape.circle),
-                                  child: Padding(
-                                    padding: EdgeInsets.all(10),
-                                    child: Icon(Icons.arrow_forward_rounded, size: 24, color: AppColors.background),
-                                  ),
+                                child: const Padding(
+                                  padding: EdgeInsets.all(7),
+                                  child: Icon(Icons.play_arrow_rounded, size: 18, color: AppColors.background),
                                 ),
                               ),
                             ),

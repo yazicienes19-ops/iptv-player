@@ -25,7 +25,8 @@ class NowPlayingPanel extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final name = channel.display;
     final playback = ref.watch(playerControllerProvider);
-    final player = ref.read(playerControllerProvider.notifier).player;
+    final controller = ref.read(playerControllerProvider.notifier);
+    final player = controller.player;
     final textTheme = Theme.of(context).textTheme;
 
     return LayoutBuilder(
@@ -58,6 +59,37 @@ class NowPlayingPanel extends ConsumerWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           _LiveBadge(playback: playback),
+                          if (controller.canToggleLiveFormat && playback.activeFormat != null)
+                            Tooltip(
+                              message: 'Zwischen HLS (.m3u8) und MPEG-TS (.ts) wechseln',
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(6),
+                                onTap: controller.toggleLiveFormat,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFF4C8DFF).withValues(alpha: 0.16),
+                                    borderRadius: BorderRadius.circular(5),
+                                    border: Border.all(color: const Color(0xFF4C8DFF).withValues(alpha: 0.45)),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        playback.activeFormat!,
+                                        style: const TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w800,
+                                          color: Color(0xFF7FB2FF),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 3),
+                                      const Icon(Icons.swap_horiz_rounded, size: 12, color: Color(0xFF7FB2FF)),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
                           if (name.country != null) CountryTag(code: name.country!),
                           for (final q in name.qualities) QualityBadge(tag: q),
                           for (final note in name.notes)
@@ -397,14 +429,21 @@ class _StreamInfoCardState extends State<_StreamInfoCard> {
     final cache = _num('demuxer-cache-duration');
     final hw = _props['hwdec-current'];
 
-    final rows = <(String, String)>[
-      ('Auflösung', running ? '$width×$height  ·  ${_qualityLabel(height!)}' : '–'),
-      ('Bildrate', fps != null && fps > 0 ? '${_formatFps(fps)} fps' : '–'),
-      ('Video', _videoCodec(_props['video-format']) ?? '–'),
-      ('Audio', _audioCodec(_props['audio-codec-name']) ?? '–'),
-      ('Bitrate', _formatBitrate(videoBitrate, audioBitrate) ?? '–'),
-      ('Dekodierung', hw == null || hw.isEmpty || hw == 'no' ? 'Software' : 'Hardware ($hw)'),
-      ('Puffer', cache != null ? '${cache.toStringAsFixed(1)} s' : '–'),
+    final pills = <(String, String, Color?)>[
+      if (running) ('Auflösung', '$width×$height · ${_qualityLabel(height!)}', AppColors.accentGlow),
+      if (fps != null && fps > 0) ('Bildrate', '${_formatFps(fps)} fps', null),
+      if (_videoCodec(_props['video-format']) != null) ('Video', _videoCodec(_props['video-format'])!, null),
+      if (_audioCodec(_props['audio-codec-name']) != null) ('Audio', _audioCodec(_props['audio-codec-name'])!, null),
+      if (_formatBitrate(videoBitrate, audioBitrate) != null)
+        ('Bitrate', _formatBitrate(videoBitrate, audioBitrate)!, null),
+      if (running)
+        (
+          'Dekoder',
+          hw == null || hw.isEmpty || hw == 'no' ? 'Software' : 'GPU ($hw)',
+          hw == null || hw.isEmpty || hw == 'no' ? null : const Color(0xFF3DD68C),
+        ),
+      if (cache != null) ('Puffer', '${cache.toStringAsFixed(1)} s', null),
+      if (widget.playback.activeFormat != null) ('Stream', widget.playback.activeFormat!, const Color(0xFF4C8DFF)),
     ];
 
     return _Card(
@@ -413,23 +452,53 @@ class _StreamInfoCardState extends State<_StreamInfoCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final (label, value) in rows)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 100,
-                    child: Text(label, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      value,
-                      style: const TextStyle(fontSize: 12.5, fontFeatures: [FontFeature.tabularFigures()]),
+          if (pills.isEmpty)
+            const Text(
+              'Verbindungsdaten werden ermittelt …',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (label, value, tint) in pills)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: (tint ?? Colors.white).withValues(alpha: tint == null ? 0.06 : 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: (tint ?? Colors.white).withValues(alpha: tint == null ? 0.08 : 0.28),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          label.toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.7,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          value,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: tint ?? AppColors.textPrimary,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+              ],
             ),
           const SizedBox(height: 14),
           const Text(

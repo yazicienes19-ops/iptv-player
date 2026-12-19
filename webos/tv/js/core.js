@@ -50,8 +50,9 @@ var IpFlix = (window.IpFlix = {});
   const DEFAULT_SETTINGS = {
     userAgent: 'IPTVSmartersPlayer',
     liveFormat: 'm3u8',
-    // Kürzel wie "DE", "TR"; leer = alle Länder zeigen.
-    countries: [],
+    // Sprache wie in der Mac-App („de“, „tr“ …); null = alle Sprachen.
+    // Deutsch als Start hält riesige Anbieterlisten auf dem Fernseher klein.
+    language: 'de',
   };
 
   App.settings = Object.assign({}, DEFAULT_SETTINGS, App.load('settings', {}));
@@ -292,12 +293,101 @@ var IpFlix = (window.IpFlix = {});
     return match ? match[1].toUpperCase() : null;
   };
 
+  // Sprachen wie in der Mac-App (lib/models/language.dart): Kürzel am Anfang
+  // des Kategorienamens oder Länder-/Sprachwörter im Namen.
+  App.LANGUAGES = [
+    { code: 'de', label: 'Deutsch', short: 'DE', aliases: ['DE', 'GER', 'DEU', 'AT', 'AUT', 'CH', 'GERMANY', 'DEUTSCH'],
+      words: ['germany', 'deutschland', 'german', 'deutsch', 'deutsche', 'austria', 'österreich', 'osterreich', 'switzerland', 'schweiz', 'swiss', 'magenta', 'teleclub', 'blue sport', 'sky de', 'waipu', 'zattoo'] },
+    { code: 'en', label: 'English', short: 'EN', aliases: ['EN', 'ENG', 'UK', 'GB', 'US', 'USA', 'CA', 'AU', 'IE', 'ENGLISH'],
+      words: ['united kingdom', 'england', 'scotland', 'ireland', 'usa', 'united states', 'america', 'canada', 'australia', 'new zealand', 'english'] },
+    { code: 'tr', label: 'Türkçe', short: 'TR', aliases: ['TR', 'TUR', 'TURK', 'TÜRK', 'TURKEY'],
+      words: ['turkey', 'türkiye', 'turkiye', 'turkish', 'türk', 'turk', 'türkçe', 'turkce', 'ulusal', 'yerli'] },
+    { code: 'sq', label: 'Shqip', short: 'AL', aliases: ['AL', 'ALB', 'ALBANIA', 'KS', 'XK', 'KOSOVO'],
+      words: ['albania', 'shqip', 'shqiperi', 'kosovo', 'kosova'] },
+    { code: 'ar', label: 'العربية', short: 'AR', aliases: ['AR', 'ARA', 'ARAB', 'ARABIC', 'SA', 'AE', 'EG', 'MA'], words: ['arabic', 'arab', 'arabia'] },
+    { code: 'el', label: 'Ελληνικά', short: 'GR', aliases: ['GR', 'GRE', 'GREECE', 'EL'], words: ['greece', 'greek', 'ellada', 'hellas'] },
+    { code: 'fr', label: 'Français', short: 'FR', aliases: ['FR', 'FRA', 'FRANCE', 'BE'], words: ['france', 'french', 'français', 'francais'] },
+    { code: 'it', label: 'Italiano', short: 'IT', aliases: ['IT', 'ITA', 'ITALY'], words: ['italy', 'italia', 'italian'] },
+    { code: 'es', label: 'Español', short: 'ES', aliases: ['ES', 'ESP', 'SPAIN', 'LAT', 'MX'], words: ['spain', 'españa', 'espana', 'spanish', 'latino', 'mexico'] },
+    { code: 'nl', label: 'Nederlands', short: 'NL', aliases: ['NL', 'NLD', 'NETHERLANDS'], words: ['netherlands', 'nederland', 'holland', 'dutch'] },
+    { code: 'pl', label: 'Polski', short: 'PL', aliases: ['PL', 'POL', 'POLAND'], words: ['poland', 'polska', 'polish'] },
+    { code: 'ru', label: 'Русский', short: 'RU', aliases: ['RU', 'RUS', 'RUSSIA'], words: ['russia', 'russian'] },
+    { code: 'pt', label: 'Português', short: 'PT', aliases: ['PT', 'POR', 'BR', 'BRA'], words: ['portugal', 'brazil', 'brasil', 'portuguese'] },
+    { code: 'exyu', label: 'Ex-YU', short: 'YU', aliases: ['EXYU', 'EX-YU', 'YU', 'RS', 'HR', 'BA', 'BIH', 'SRB', 'HRV', 'SI', 'MK', 'ME'],
+      words: ['ex-yu', 'exyu', 'serbia', 'croatia', 'bosnia', 'slovenia', 'macedonia', 'montenegro', 'balkan'] },
+    { code: 'ku', label: 'Kurdî', short: 'KU', aliases: ['KU', 'KURD', 'KURDISH'], words: ['kurdish', 'kurdi', 'kurd'] },
+    { code: 'fa', label: 'فارسی', short: 'IR', aliases: ['IR', 'FA', 'PERSIAN', 'FARSI'], words: ['iran', 'persian', 'farsi'] },
+    { code: 'in', label: 'India', short: 'IN', aliases: ['IN', 'IND', 'INDIA', 'HINDI'], words: ['india', 'hindi', 'indian'] },
+    { code: 'se', label: 'Svenska', short: 'SE', aliases: ['SE', 'SWE', 'SWEDEN'], words: ['sweden', 'svenska', 'swedish'] },
+  ];
+
+  const byAlias = {};
+  const wordPatterns = [];
+  App.LANGUAGES.forEach((language) => {
+    language.aliases.forEach((alias) => { byAlias[alias] = language; });
+    language.words.forEach((word) => {
+      const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      wordPatterns.push({ re: new RegExp('(?:^|[^a-zäöüçğışé])' + escaped + '(?:$|[^a-zäöüçğışé])'), language: language });
+    });
+  });
+
+  App.languageByCode = function (code) {
+    return App.LANGUAGES.filter((l) => l.code === code)[0] || null;
+  };
+
+  const languageCache = {};
+  /// Sprache einer Kategorie oder null, wenn der Name keine verrät.
+  App.languageOf = function (name) {
+    const key = name || '';
+    if (key in languageCache) return languageCache[key];
+    const code = App.countryOf(key);
+    let found = code ? byAlias[code] || null : null;
+    if (!found) {
+      const prefix = /^\s*[|[(]?\s*([A-Za-z-]{2,8})\s*[|\])}:]/.exec(key);
+      found = prefix ? byAlias[prefix[1].toUpperCase()] || null : null;
+    }
+    if (!found) {
+      const lower = key.toLowerCase();
+      let best = 0;
+      wordPatterns.forEach((pattern) => {
+        const match = pattern.re.exec(lower);
+        if (match && match[0].length > best) {
+          best = match[0].length;
+          found = pattern.language;
+        }
+      });
+    }
+    languageCache[key] = found ? found.code : null;
+    return languageCache[key];
+  };
+
+  App.languageFilterActive = function () {
+    return !!App.settings.language;
+  };
+
   App.passesCountryFilter = function (categoryName) {
-    const wanted = App.settings.countries;
-    if (!wanted || !wanted.length) return true;
-    const country = App.countryOf(categoryName);
-    // Kategorien ohne Kürzel bleiben sichtbar, sonst verschwinden ganze Listen.
-    return !country || wanted.indexOf(country) >= 0;
+    const wanted = App.settings.language;
+    if (!wanted) return true;
+    const language = App.languageOf(categoryName);
+    // Kategorien ohne erkennbare Sprache bleiben sichtbar, sonst verschwinden ganze Listen.
+    return !language || language === wanted;
+  };
+
+  /// Kategoriename ohne Länderkürzel und Zierzeichen: „|DE| ✪ NEUE FILME 2026“ → „Neue Filme 2026“.
+  App.categoryLabel = function (name) {
+    let label = String(name || '');
+    for (let i = 0; i < 3; i++) {
+      const next = label.replace(/^\s*(?:\|[^|]{1,8}\||\[[^\]]{1,8}\]|\([^)]{1,8}\)|[A-Z]{2,4}\s*(?::|\||\s-\s))\s*/, '');
+      if (next === label) break;
+      label = next;
+    }
+    label = label.replace(/[✪★☆●◆■▶►✦✧✩✭✮✯⭐️|]+/g, ' ').replace(/\s+/g, ' ').trim() || String(name || '').trim();
+    // GROSSBUCHSTABEN wirken laut; Wörter mit Kleinbuchstaben bleiben unverändert.
+    if (label === label.toUpperCase() && /[A-ZÄÖÜ]{3}/.test(label)) {
+      label = label.toLowerCase().replace(/(^|[\s/(-])([a-zäöüçğış])/g, (m, a, b) => a + b.toUpperCase())
+        .replace(/\b(Tv|Hd|Uhd|Fhd|4k|Usa|Uk|Vip|Ppv|Nba|Nfl|Ufc|Wwe|Dc|Imdb|Ard|Zdf|Rtl|Mdr|Ndr|Wdr|Swr|Br|Hr|Sky|Dazn)\b/g, (m) => m.toUpperCase());
+    }
+    return label;
   };
 
   // ---------- Hinweise ----------

@@ -1,4 +1,4 @@
-/* IpFlix TV: ausgelegt auf 1920 px Breite (1rem = 16 px), Chrome 53 (kein CSS-Grid, kein gap). */
+/* IpFlix TV: ausgelegt auf 1920 px Breite (1rem ≈ 19,6 px, vom Sofa lesbar), Chrome 53 (kein CSS-Grid, kein gap). */
 
 :root {
   --bg: #090b10;
@@ -12,7 +12,7 @@
 }
 
 html {
-  font-size: calc(100vw / 120);
+  font-size: calc(100vw / 98);
 }
 
 html,
@@ -94,7 +94,7 @@ body {
 }
 
 img {
-  transition: opacity 0.25s;
+  opacity: 1;
 }
 
 .has-img > .mono {
@@ -509,7 +509,6 @@ img {
   top: 0;
   left: 0;
   border-radius: 0.75rem;
-  transition: transform 0.15s;
 }
 
 .tile.focused {
@@ -527,7 +526,7 @@ img {
   position: relative;
   flex: 1;
   border-radius: 0.75rem;
-  background: linear-gradient(145deg, #263347, #141820 80%);
+  background: var(--logo);
   border: 0.15rem solid #303a4b;
   overflow: hidden;
 }
@@ -563,7 +562,7 @@ img {
 .tile.focused .logo,
 .tile.focused .poster {
   border-color: #fff;
-  box-shadow: 0 0 0 0.25rem #fff, 0 1rem 2.5rem rgba(0, 0, 0, 0.6);
+  box-shadow: 0 0 0 0.22rem #fff;
 }
 
 .tile.focused .name {
@@ -612,8 +611,7 @@ img {
 
 /* ---------- Einstellungen ---------- */
 
-.settings-list,
-.country-list {
+.settings-list {
   flex: 1;
   max-width: 64rem;
 }
@@ -861,7 +859,7 @@ img {
   overflow: hidden;
   background: var(--logo);
   margin-right: 3rem;
-  box-shadow: 0 1.5rem 3rem rgba(0, 0, 0, 0.6);
+  border: 0.15rem solid rgba(255, 255, 255, 0.1);
 }
 
 .detail-info {
@@ -1028,87 +1026,6 @@ img {
 
 .player-overlay.show {
   opacity: 1;
-}
-
-.overlay-top {
-  display: flex;
-  align-items: center;
-  padding: 6rem 3.5rem 2.5rem;
-}
-
-.channel-no {
-  font-size: 1.6rem;
-  font-weight: 800;
-  background: var(--accent);
-  border-radius: 0.5rem;
-  padding: 0.3rem 0.9rem;
-  margin-right: 1.25rem;
-}
-
-.overlay-title {
-  flex: 1;
-  font-size: 2.2rem;
-  font-weight: 800;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.clock {
-  font-size: 1.8rem;
-  font-weight: 600;
-  margin-left: 2rem;
-}
-
-.overlay-bottom {
-  padding: 0 3.5rem 3rem;
-}
-
-.epg-now {
-  font-size: 1.7rem;
-  margin-bottom: 0.9rem;
-}
-
-.epg-time {
-  color: var(--muted);
-  margin-right: 1.25rem;
-}
-
-.epg-title {
-  font-weight: 700;
-}
-
-.muted {
-  color: var(--muted);
-}
-
-.progress.wide {
-  height: 0.45rem;
-  margin-bottom: 0.9rem;
-}
-
-.epg-next,
-.vod-line {
-  font-size: 1.35rem;
-  color: var(--muted);
-  display: flex;
-}
-
-.vod-line .state {
-  flex: 1;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.vod-line .time {
-  font-size: 1.5rem;
-  color: var(--text);
-}
-
-.hints {
-  margin-top: 1rem;
-  font-size: 1.1rem;
-  color: rgba(255, 255, 255, 0.55);
 }
 
 .spinner {
@@ -1390,6 +1307,132 @@ img {
   .login { overflow-y: auto; padding: 2rem; }
   .phone-setup { width: 22rem; margin-right: 3rem; }
   .login-box { width: 32rem; }
+}
+
+/* ---------- Sprache / Land ---------- */
+
+.lang-row {
+  padding: 0 1rem 1.2rem;
+}
+
+.lang-button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.7rem 0.9rem;
+  border-radius: 0.7rem;
+  background: #171b24;
+  border: 0.12rem solid #262c38;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.lang-button.focused {
+  background: #fff;
+  border-color: #fff;
+  color: #0a0c10;
+}
+
+.lang-label {
+  flex: 1;
+  margin-left: 0.7rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lang-caret {
+  color: var(--muted);
+  margin-left: 0.4rem;
+}
+
+.language-badge {
+  display: inline-block;
+  min-width: 2.2rem;
+  padding: 0.2rem 0.35rem;
+  box-sizing: border-box;
+  border-radius: 0.35rem;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.05rem;
+  text-align: center;
+}
+
+.language-box {
+  width: 36rem;
+}
+
+.language-list {
+  max-height: 30rem;
+}
+
+.language-option {
+  display: flex;
+  align-items: center;
+  padding: 0.8rem 1rem;
+  margin-bottom: 0.35rem;
+  border-radius: 0.7rem;
+  font-size: 1.2rem;
+  cursor: pointer;
+}
+
+.language-option.dim {
+  color: var(--muted);
+}
+
+.language-option.focused {
+  background: #fff;
+  color: #0a0c10;
+}
+
+.language-label {
+  flex: 1;
+  margin-left: 1rem;
+  font-weight: 600;
+}
+
+.language-count {
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+
+.language-option.focused .language-count {
+  color: #4a5160;
+}
+
+.language-option .check {
+  width: 1.8rem;
+  height: 1.8rem;
+  margin-left: 1rem;
+  border: 0;
+}
+
+/* ---------- Ruhigere, edlere Flächen ---------- */
+
+.sidebar {
+  background: linear-gradient(180deg, #10131b, #0b0d13);
+  border-right-color: #171b24;
+}
+
+.nav-item.selected:not(.focused) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.category {
+  font-weight: 500;
+}
+
+.category.selected:not(.focused) {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.panel-title {
+  letter-spacing: -0.04rem;
 }
 
 @media (max-width: 600px) {

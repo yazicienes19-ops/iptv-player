@@ -234,32 +234,32 @@
 
   // ---------- Was davon gibt es in der Playlist? ----------
 
-  let index = null;
-
-  /// Titelverzeichnis aus allen Filmen und Serien; wird einmal geladen.
-  function playlistIndex() {
-    if (!index) {
-      index = Promise.all([App.provider.allItems('movie').catch(() => []), App.provider.allItems('series').catch(() => [])]).then(
-        (lists) => {
-          const byTitle = {};
-          lists.forEach((list) =>
-            list.forEach((item) => {
-              const clean = App.cleanTitle(item.name);
-              const key = (App.catalogTitleKey || App.normalizeTitle)(clean.title);
-              (byTitle[key] = byTitle[key] || []).push({ item: item, year: clean.year || parseInt(item.year, 10) || null });
-            })
-          );
-          return byTitle;
-        }
+  /// Titelverzeichnis nur für die gesuchten Titel. Die ganze Liste durchsucht
+  /// der Katalog-Thread; hier landen nur wenige Kandidaten.
+  function playlistIndex(refs) {
+    const provider = App.provider;
+    const byKind = { movie: [], series: [] };
+    refs.forEach((r) => {
+      const kind = r.type === 'tv' ? 'series' : 'movie';
+      [r.title, r.originalTitle].filter(Boolean).forEach((title) => {
+        const clean = App.cleanTitle(title).title;
+        if (byKind[kind].indexOf(clean) < 0) byKind[kind].push(clean);
+      });
+    });
+    return Promise.all(['movie', 'series'].map((kind) => provider.findTitles(kind, byKind[kind], 40).catch(() => []))).then((lists) => {
+      const byTitle = {};
+      lists.forEach((list) =>
+        list.forEach((item) => {
+          const clean = App.cleanTitle(item.name);
+          const key = (App.catalogTitleKey || App.normalizeTitle)(clean.title);
+          (byTitle[key] = byTitle[key] || []).push({ item: item, year: clean.year || parseInt(item.year, 10) || null });
+        })
       );
-      index.catch(() => (index = null));
-    }
-    return index;
+      return byTitle;
+    });
   }
 
-  App.resetTmdbIndex = function () {
-    index = null;
-  };
+  App.resetTmdbIndex = function () {};
 
   /// Ordnet TMDB-Treffer Einträgen der Playlist zu; gleicher Titel, Jahr ±1.
   /// Fehlt dem Anbieter ein Poster, kommt das von TMDB dazu.
@@ -270,7 +270,7 @@
   };
 
   function matchInPlaylist(refs) {
-    return playlistIndex().then((byTitle) =>
+    return playlistIndex(refs).then((byTitle) =>
       refs.map((r) => {
         const kind = r.type === 'tv' ? 'series' : 'movie';
         const titles = [r.title, r.originalTitle].filter(Boolean);

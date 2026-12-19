@@ -1,4 +1,6 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/content_type.dart';
@@ -40,7 +42,9 @@ class _GlassSidebarState extends ConsumerState<GlassSidebar> {
     final collapsed = widget.collapsible && !_hovered && !_focusInside;
     const width = GlassSidebar.width;
     final panel = _panel(context, collapsed);
-    if (!widget.collapsible) return panel;
+    if (!widget.collapsible) {
+      return Focus(skipTraversal: true, canRequestFocus: false, onKeyEvent: keepFocusInSidebar, child: panel);
+    }
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
@@ -48,6 +52,7 @@ class _GlassSidebarState extends ConsumerState<GlassSidebar> {
         skipTraversal: true,
         canRequestFocus: false,
         onFocusChange: (inside) => setState(() => _focusInside = inside),
+        onKeyEvent: keepFocusInSidebar,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
@@ -66,29 +71,36 @@ class _GlassSidebarState extends ConsumerState<GlassSidebar> {
 
   Widget _panel(BuildContext context, bool collapsed) {
     final section = ref.watch(sectionProvider);
+    final isTv = ref.watch(isTelevisionProvider);
+    final isMacDesktop = !isTv && defaultTargetPlatform == TargetPlatform.macOS;
     const width = GlassSidebar.width;
 
     return SizedBox(
       width: width,
       child: Glass(
         border: false,
-        tint: const Color(0xEB0B0E14),
-        blur: 20,
+        tint: const Color(0xEB080B12),
+        blur: 28,
         child: DecoratedBox(
           decoration: const BoxDecoration(
-            border: Border(right: BorderSide(color: Color(0x10FFFFFF))),
+            border: Border(right: BorderSide(color: Color(0x16FFFFFF))),
           ),
           child: SafeArea(
             right: false,
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final compactHeight = constraints.maxHeight < 640;
+                // Platz für die nativen macOS-Ampelknöpfe im randlosen Fenster.
+                final topInset = compactHeight ? 8.0 : (isMacDesktop ? 36.0 : 24.0);
                 final navItems = [
                   for (final s in AppSection.values)
                     _NavItem(
                       icon: s == section ? sectionIcons[s]!.$2 : sectionIcons[s]!.$1,
                       label: s.label,
                       selected: s == section,
+                      // Fernseher: Nach Start und Bereichswechsel steht der Fokus auf dem
+                      // gewählten Bereich, statt verloren zu gehen.
+                      autofocus: s == section && isTv,
                       compact: compactHeight,
                       collapsed: collapsed,
                       onTap: () => ref.read(sectionProvider.notifier).select(s),
@@ -100,9 +112,9 @@ class _GlassSidebarState extends ConsumerState<GlassSidebar> {
                     Padding(
                       padding: EdgeInsets.fromLTRB(
                         collapsed ? 19 : 22,
-                        compactHeight ? 8 : 26,
+                        topInset,
                         18,
-                        compactHeight ? 12 : 28,
+                        compactHeight ? 10 : 24,
                       ),
                       child: _Brand(collapsed: collapsed),
                     ),
@@ -131,7 +143,21 @@ class _GlassSidebarState extends ConsumerState<GlassSidebar> {
                           ),
                         ),
                       ),
-                    if (section == AppSection.live) ...[
+                    if (section == AppSection.live && compactHeight) ...[
+                      // Niedriger Bildschirm (Fernseher): Navigation und Kategorien teilen sich
+                      // den Platz und scrollen jeweils selbst, statt unten überzulaufen.
+                      Flexible(
+                        flex: 2,
+                        child: SingleChildScrollView(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: navItems),
+                        ),
+                      ),
+                      const Padding(padding: EdgeInsets.fromLTRB(16, 6, 16, 4), child: Divider(height: 1)),
+                      const Expanded(
+                        flex: 3,
+                        child: CategoryList(key: ValueKey(ContentType.live), type: ContentType.live),
+                      ),
+                    ] else if (section == AppSection.live) ...[
                       ...navItems,
                       const Padding(padding: EdgeInsets.fromLTRB(16, 10, 16, 8), child: Divider(height: 1)),
                       const Expanded(
@@ -181,6 +207,38 @@ class _GlassSidebarState extends ConsumerState<GlassSidebar> {
   }
 }
 
+/// Fernbedienung: Hoch/Runter bleiben in der Leiste (sie liegt über dem Inhalt,
+/// Flutter würde sonst am oberen oder unteren Ende in den Inhalt springen),
+/// Links bleibt stehen, nur Rechts führt in den Inhalt.
+KeyEventResult keepFocusInSidebar(FocusNode sidebar, KeyEvent event) {
+  if (event is! KeyDownEvent && event is! KeyRepeatEvent) return KeyEventResult.ignored;
+  final key = event.logicalKey;
+  final up = key == LogicalKeyboardKey.arrowUp;
+  if (!up && key != LogicalKeyboardKey.arrowDown && key != LogicalKeyboardKey.arrowLeft) {
+    return KeyEventResult.ignored;
+  }
+  final focused = FocusManager.instance.primaryFocus;
+  if (focused == null || focused == sidebar) return KeyEventResult.ignored;
+  // Kategorienliste und Menüs regeln Hoch/Runter selbst, solange es dort weitergeht.
+  if (key == LogicalKeyboardKey.arrowLeft) return KeyEventResult.handled;
+  final from = focused.rect.center;
+  FocusNode? best;
+  var bestDistance = double.infinity;
+  for (final n in sidebar.traversalDescendants) {
+    if (n == focused || !n.canRequestFocus) continue;
+    final dy = n.rect.center.dy - from.dy;
+    if (up ? dy >= -1 : dy <= 1) continue;
+    final distance = dy.abs() + (n.rect.center.dx - from.dx).abs() * 0.1;
+    if (distance < bestDistance) {
+      best = n;
+      bestDistance = distance;
+    }
+  }
+  best?.requestFocus();
+  if (best != null) Scrollable.ensureVisible(best.context!, alignment: 0.5);
+  return KeyEventResult.handled;
+}
+
 class _Brand extends StatelessWidget {
   const _Brand({this.collapsed = false});
 
@@ -193,12 +251,23 @@ class _Brand extends StatelessWidget {
         Container(
           width: 34,
           height: 34,
-          decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(10)),
-          child: const Icon(Icons.play_arrow_rounded, size: 25, color: AppColors.background),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [AppColors.accentGlow, AppColors.accent],
+            ),
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: [BoxShadow(color: AppColors.accent.withValues(alpha: 0.4), blurRadius: 14, offset: const Offset(0, 4))],
+          ),
+          child: const Icon(Icons.play_arrow_rounded, size: 24, color: Colors.white),
         ),
         const SizedBox(width: 11),
         if (!collapsed)
-          const Text('IpFlix', style: TextStyle(fontSize: 23, fontWeight: FontWeight.w800, letterSpacing: -0.8)),
+          const Text(
+            'IpFlix',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.9, color: AppColors.textPrimary),
+          ),
       ],
     );
   }
@@ -213,6 +282,7 @@ class _NavItem extends StatefulWidget {
     this.dense = false,
     this.compact = false,
     this.collapsed = false,
+    this.autofocus = false,
   });
 
   final IconData icon;
@@ -224,6 +294,7 @@ class _NavItem extends StatefulWidget {
 
   /// Nur das Symbol, mittig in der schmalen Leiste; der Name steht im Tooltip.
   final bool collapsed;
+  final bool autofocus;
 
   @override
   State<_NavItem> createState() => _NavItemState();
@@ -233,14 +304,18 @@ class _NavItemState extends State<_NavItem> {
   bool _hovered = false;
   bool _focused = false;
 
+  /// Hält den Eintrag beim Auf- und Zuklappen am Leben: Sonst baut Flutter ihn neu,
+  /// und der Fokus der Fernbedienung ginge in genau dem Moment verloren, in dem
+  /// die Leiste wegen dieses Fokus aufklappt.
+  final _itemKey = GlobalKey(debugLabel: 'NavItem');
+
   @override
   Widget build(BuildContext context) {
     final lit = _hovered || _focused;
     final selected = widget.selected;
+    final inner = KeyedSubtree(key: _itemKey, child: _item(lit, selected));
     // Die Spalte streckt ihre Kinder; eingeklappt muss der Eintrag seine 48 px behalten.
-    final item = widget.collapsed
-        ? Align(alignment: Alignment.centerLeft, child: _item(lit, selected))
-        : _item(lit, selected);
+    final item = widget.collapsed ? Align(alignment: Alignment.centerLeft, child: inner) : inner;
     return widget.collapsed
         ? Tooltip(message: widget.label, waitDuration: const Duration(milliseconds: 400), child: item)
         : item;
@@ -248,7 +323,13 @@ class _NavItemState extends State<_NavItem> {
 
   Widget _item(bool lit, bool selected) {
     final collapsed = widget.collapsed;
+    final icon = Icon(
+      widget.icon,
+      size: widget.dense ? 19 : 21,
+      color: selected ? AppColors.accent : (lit ? AppColors.textPrimary : AppColors.textSecondary),
+    );
     return TvFocus(
+      autofocus: widget.autofocus,
       onActivate: widget.onTap,
       onFocusChange: (v) => setState(() => _focused = v),
       child: MouseRegion(
@@ -285,11 +366,9 @@ class _NavItemState extends State<_NavItem> {
             child: Row(
               mainAxisAlignment: collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
               children: [
-                Icon(
-                  widget.icon,
-                  size: widget.dense ? 19 : 21,
-                  color: selected ? AppColors.accent : (lit ? AppColors.textPrimary : AppColors.textSecondary),
-                ),
+                // Beim Zuklappen schrumpft der Eintrag animiert; das Symbol darf dabei kurz
+                // enger werden statt überzulaufen.
+                if (collapsed) Expanded(child: Center(child: icon)) else icon,
                 if (!collapsed) ...[
                   const SizedBox(width: 14),
                   Expanded(

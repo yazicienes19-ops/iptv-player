@@ -8,6 +8,7 @@ import '../../player/fullscreen_player_page.dart';
 import '../../player/player_controller.dart';
 import '../../providers/app_providers.dart';
 import '../detail/detail_page.dart';
+import '../effects.dart';
 import '../theme.dart';
 import 'logo_image.dart';
 import 'tv_focus.dart';
@@ -361,13 +362,14 @@ class _LiveIndicatorState extends State<_LiveIndicator> with SingleTickerProvide
   @override
   void initState() {
     super.initState();
-    if (widget.active) _controller.repeat();
+    // Fernseher: stehende Balken, sonst zeichnet die App ununterbrochen neu.
+    if (widget.active && !Effects.reduced) _controller.repeat();
   }
 
   @override
   void didUpdateWidget(_LiveIndicator old) {
     super.didUpdateWidget(old);
-    if (widget.active && !_controller.isAnimating) _controller.repeat();
+    if (widget.active && !Effects.reduced && !_controller.isAnimating) _controller.repeat();
     if (!widget.active && _controller.isAnimating) _controller.stop();
   }
 
@@ -391,7 +393,11 @@ class _LiveIndicatorState extends State<_LiveIndicator> with SingleTickerProvide
             for (final phase in const [0.0, 0.35, 0.7])
               Container(
                 width: 2.6,
-                height: widget.active ? 3 + 8 * (0.5 + 0.5 * _wave(_controller.value + phase)) : 4,
+                height: !widget.active
+                    ? 4
+                    : Effects.reduced
+                    ? 5 + 3 * phase * 2
+                    : 3 + 8 * (0.5 + 0.5 * _wave(_controller.value + phase)),
                 decoration: BoxDecoration(
                   color: widget.active ? AppColors.accent : AppColors.textSecondary,
                   borderRadius: BorderRadius.circular(1),

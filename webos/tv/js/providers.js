@@ -302,6 +302,123 @@
     return { categories: [], items: [], byName: {} };
   }
 
+  // ---------- Große Kataloge (Hintergrund-Thread) ----------
+
+  let worker = null;
+  let workerSerial = 0;
+  const workerWaiting = {};
+
+  function catalogWorker() {
+    if (worker === null) {
+      try {
+        worker = new Worker('js/catalog-worker.js');
+        worker.onmessage = (event) => {
+          const msg = event.data || {};
+          const waiting = workerWaiting[msg.id];
+          if (!waiting) return;
+          delete workerWaiting[msg.id];
+          clearTimeout(waiting.timer);
+          if (msg.error) waiting.reject(new Error(msg.error));
+          else waiting.resolve(msg.result);
+        };
+        worker.onerror = () => {
+          Object.keys(workerWaiting).forEach((id) => {
+            workerWaiting[id].reject(new Error('Katalog konnte nicht geladen werden.'));
+            delete workerWaiting[id];
+          });
+        };
+      } catch (e) {
+        worker = false;
+      }
+    }
+    return worker;
+  }
+
+  function askWorker(message) {
+    return new Promise((resolve, reject) => {
+      const id = ++workerSerial;
+      message.id = id;
+      workerWaiting[id] = {
+        resolve: resolve,
+        reject: reject,
+        timer: setTimeout(() => {
+          delete workerWaiting[id];
+          reject(new Error('Server antwortet nicht (Zeitüberschreitung).'));
+        }, 300000),
+      };
+      worker.postMessage(message);
+    });
+  }
+
+  /// Kategorie-IDs, die der Sprachfilter durchlässt; null = alle.
+  function visibleCategoryIds(provider, kind) {
+    if (!App.languageFilterActive()) return Promise.resolve(null);
+    return provider.categories(kind).then(
+      (cats) => cats.filter((c) => App.passesCountryFilter(c.name)).map((c) => c.id),
+      () => null
+    );
+  }
+
+  Xtream.prototype.catalogJob = function (op, kind, extra) {
+    if (!catalogWorker()) {
+      // Ohne Worker: wie früher im Hauptthread, aber ebenfalls nur Ausschnitte.
+      return this.allItems(kind).then((items) => {
+        const Core = window.CatalogCore;
+        if (op === 'pool') return Core.pool(items, extra.options);
+        if (op === 'search') return Core.search(items, extra.query, extra.options);
+        const seen = {};
+        return [].concat.apply([], extra.queries.map((q) => Core.search(items, q, { limit: extra.limit })))
+          .filter((item) => (seen[item.id] ? false : (seen[item.id] = true)));
+      });
+    }
+    const url = App.proxied(streamsUrl(this, STREAM_ACTIONS[kind]));
+    const message = Object.assign({ op: op, kind: kind, url: url, key: url }, extra);
+    return askWorker(message);
+  };
+
+  function streamsUrl(provider, action) {
+    return provider.server + '/player_api.php?username=' + encodeURIComponent(provider.account.username) +
+      '&password=' + encodeURIComponent(provider.account.password) + '&action=' + action;
+  }
+
+  M3u.prototype.catalogJob = function (op, kind, extra) {
+    return this.allItems(kind).then((items) => {
+      const Core = window.CatalogCore;
+      if (op === 'pool') return Core.pool(items, extra.options);
+      if (op === 'search') return Core.search(items, extra.query, extra.options);
+      const seen = {};
+      return [].concat.apply([], extra.queries.map((q) => Core.search(items, q, { limit: extra.limit })))
+        .filter((item) => (seen[item.id] ? false : (seen[item.id] = true)));
+    });
+  };
+
+  /// Begrenzter Ausschnitt eines Bereichs (neueste, bestbewertete, gewünschte),
+  /// nach Sprachfilter. options: { newest, rated, first, keys, unfiltered }
+  function pool(kind, options) {
+    const opts = options || {};
+    return (opts.unfiltered ? Promise.resolve(null) : visibleCategoryIds(this, kind)).then((cats) =>
+      this.catalogJob('pool', kind, { options: Object.assign({}, opts, { cats: cats }) })
+    );
+  }
+
+  function searchCatalog(kind, query, limit) {
+    return visibleCategoryIds(this, kind).then((cats) =>
+      this.catalogJob('search', kind, { query: query, options: { cats: cats, limit: limit || 300 } })
+    );
+  }
+
+  /// Kandidaten für bekannte Titel (TMDB-Abgleich), ohne Sprachfilter.
+  function findTitles(kind, titles, limit) {
+    if (!titles.length) return Promise.resolve([]);
+    return this.catalogJob('searchMany', kind, { queries: titles, limit: limit || 40 });
+  }
+
+  [Xtream, M3u].forEach((Provider) => {
+    Provider.prototype.pool = pool;
+    Provider.prototype.searchCatalog = searchCatalog;
+    Provider.prototype.findTitles = findTitles;
+  });
+
   App.createProvider = function (account) {
     return account.type === 'm3u' ? new M3u(account) : new Xtream(account);
   };

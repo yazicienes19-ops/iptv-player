@@ -53,6 +53,9 @@ class ChannelName {
   /// Anbieter-Präfixe wie `(DE-)`, `(V|DE)`, `(S|DE)`, `(DE)`; V = VOD, S = Serie.
   static final _providerPrefix = RegExp(r'^\s*\(\s*(?:[A-Z]{1,3}\s*\|\s*)?([A-Z]{2,4})\s*-?\s*\)\s*');
   static final _trailingYear = RegExp(r'\s*(?:[-–]\s*((?:19|20)\d{2})|\(\s*((?:19|20)\d{2})\s*\))\s*$');
+  /// Nachgestellte Sprachkürzel wie „Arka Sokaklar_tr“ oder „Attack on Titan-DE“.
+  static final _trailingCountry = RegExp(r'(?:_([A-Za-z]{2,3})|-([A-Z]{2,3}))$');
+  static final _decorativeSymbols = RegExp(r'[✪★☆●◆■▶►✦✧✩✭✮✯]+');
   static final _countryPattern = RegExp(
     r'^\s*(?:\[([A-Za-z]{2,3})\]|\|([A-Za-z]{2,3})\||([A-Z]{2,3}(?:-[A-Z]{2})?)\s*(?::|\||\s-\s))\s*',
   );
@@ -202,6 +205,14 @@ class ChannelName {
     }
 
     var title = _squash(kept.join(' ')).replaceAll(RegExp(r'^[\s|:\-–]+|[\s|:\-–]+$'), '');
+    final trailingMatch = _trailingCountry.firstMatch(title);
+    if (trailingMatch != null && trailingMatch.start > 0) {
+      final code = (trailingMatch.group(1) ?? trailingMatch.group(2))!.toUpperCase();
+      if (Language.fromCode(code) != null) {
+        country ??= code;
+        title = title.substring(0, trailingMatch.start).replaceAll(RegExp(r'[\s|:\-–_]+$'), '');
+      }
+    }
     int? year;
     final yearMatch = _trailingYear.firstMatch(title);
     if (yearMatch != null && yearMatch.start > 0) {
@@ -252,6 +263,9 @@ class CategoryTitle {
     }
     // Ländernamen und eindeutige Marken: „✪ SWITZERLAND“, „MAGENTA TV“, „TÜRKIYE ULUSAL“.
     language ??= Language.fromText(name);
+    // Zierzeichen wie „✪ CUMA“ sauber entfernen.
+    final cleaned = name.replaceAll(ChannelName._decorativeSymbols, ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (cleaned.isNotEmpty) name = cleaned;
     // „Filme - 2026“ → „Neuerscheinungen 2026“ (bzw. „Filme 2019“ für ältere Jahre).
     final yearCategory = _yearOnly.firstMatch('$name${parsed.year != null ? ' ${parsed.year}' : ''}'.trim());
     if (yearCategory != null) {

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../models/catalog.dart';
@@ -6,6 +8,7 @@ import '../models/channel.dart';
 import '../models/content_type.dart';
 import '../models/epg_item.dart';
 import '../models/playlist_credentials.dart';
+import 'app_settings.dart';
 import 'http_client.dart';
 import 'network_security.dart';
 import 'personal_library.dart';
@@ -21,10 +24,11 @@ class XtreamException implements Exception {
 
 /// Client für die Xtream-Codes-`player_api.php`.
 class XtreamApi {
-  XtreamApi(this.credentials, {required this.dio});
+  XtreamApi(this.credentials, {required this.dio, this.liveFormat = LiveStreamFormat.auto});
 
   final PlaylistCredentials credentials;
   final Dio dio;
+  final LiveStreamFormat liveFormat;
 
   String get _server => credentials.normalizedServer;
   String get _user => Uri.encodeComponent(credentials.username ?? '');
@@ -41,7 +45,7 @@ class XtreamApi {
           ...params,
         },
       );
-      return response.data;
+      return _decodeBody(response.data);
     } on DioException catch (e) {
       if (isKillSwitchError(e)) throw XtreamException('${const KillSwitchException()}');
       throw XtreamException(switch (e.type) {
@@ -53,6 +57,18 @@ class XtreamApi {
     }
   }
 
+  /// Viele Xtream-Panels senden JSON mit `Content-Type: text/plain` oder `text/html`.
+  static dynamic _decodeBody(dynamic data) {
+    if (data is! String) return data;
+    final trimmed = data.trim();
+    if (trimmed.isEmpty) return null;
+    try {
+      return jsonDecode(trimmed);
+    } catch (_) {
+      return data;
+    }
+  }
+
   /// Prüft die Zugangsdaten. Wirft bei falschem Login eine [XtreamException].
   Future<void> authenticate() async {
     final data = await _get(null);
@@ -60,9 +76,13 @@ class XtreamApi {
       throw const XtreamException('Ungültige Antwort, ist das ein Xtream-Codes-Server?');
     }
     final info = data['user_info'] as Map;
-    if ('${info['auth']}' != '1') throw const XtreamException('Benutzername oder Passwort falsch.');
-    final status = '${info['status']}'.toLowerCase();
-    if (status != 'active') throw XtreamException('Konto nicht aktiv (Status: ${info['status']}).');
+    final auth = '${info['auth']}'.toLowerCase();
+    if (auth != '1' && auth != 'true') throw const XtreamException('Benutzername oder Passwort falsch.');
+    final rawStatus = info['status'];
+    if (rawStatus != null && '$rawStatus'.trim().isNotEmpty) {
+      final status = '$rawStatus'.trim().toLowerCase();
+      if (status != 'active') throw XtreamException('Konto nicht aktiv (Status: $rawStatus).');
+    }
   }
 
   /// Erlaubte und gerade genutzte Verbindungen laut Anbieter (`null`, wenn er es nicht verrät).
@@ -190,8 +210,7 @@ class XtreamApi {
     final id = int.tryParse('$rawId');
     final logo = (json['stream_icon'] ?? json['cover']) as String?;
     final streamUrl = switch (type) {
-      // `.ts` ist der robusteste Container für Live-Streams; libmpv spielt ihn direkt.
-      ContentType.live => '$_server/live/$_user/$_pass/$rawId.ts',
+      ContentType.live => '$_server/live/$_user/$_pass/$rawId.${liveFormat.extension}',
       ContentType.movie => '$_server/movie/$_user/$_pass/$rawId.${json['container_extension'] ?? 'mp4'}',
       ContentType.series => '',
     };

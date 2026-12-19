@@ -90,7 +90,7 @@ class _AddPlaylistScreenState extends ConsumerState<AddPlaylistScreen> {
           );
           await XtreamApi(
             playlist,
-            dio: ref.read(httpClientProvider),
+            dio: ref.read(iptvHttpClientProvider),
           ).authenticate();
         case PlaylistKind.m3uUrl:
           playlist = PlaylistCredentials(
@@ -125,100 +125,115 @@ class _AddPlaylistScreenState extends ConsumerState<AddPlaylistScreen> {
       appBar: widget.isOnboarding
           ? null
           : AppBar(title: const Text('Playlist hinzufügen')),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.isOnboarding) ...[
-                      const Icon(
-                        Icons.live_tv_rounded,
-                        size: 56,
-                        color: AppColors.accent,
-                      ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Willkommen',
-                        textAlign: TextAlign.center,
-                        style: textTheme.headlineMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Füge deine erste Playlist hinzu, um loszulegen.',
-                        textAlign: TextAlign.center,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 32),
-                    ],
-                    SegmentedButton<PlaylistKind>(
-                      segments: const [
-                        ButtonSegment(
-                          value: PlaylistKind.xtream,
-                          label: Text('Xtream'),
-                          icon: Icon(Icons.dns_outlined),
-                        ),
-                        ButtonSegment(
-                          value: PlaylistKind.m3uUrl,
-                          label: Text('M3U URL'),
-                          icon: Icon(Icons.link),
-                        ),
-                        // Im Browser gibt es keinen Dateipfad zum Kopieren.
-                        if (!kIsWeb)
-                          ButtonSegment(
-                            value: PlaylistKind.m3uFile,
-                            label: Text('Datei'),
-                            icon: Icon(Icons.folder_open),
-                          ),
-                      ],
-                      selected: {_kind},
-                      onSelectionChanged: _busy
-                          ? null
-                          : (s) => setState(() => _kind = s.first),
-                    ),
-                    const SizedBox(height: 24),
-                    TextFormField(
-                      controller: _name,
-                      decoration: const InputDecoration(
-                        labelText: 'Name (optional)',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ..._fieldsForKind(),
-                    if (_error != null) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 24),
-                    FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                      ),
-                      child: _busy
-                          ? const SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(
-                              _kind == PlaylistKind.xtream
-                                  ? 'Anmelden'
-                                  : 'Hinzufügen',
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.7),
+            radius: 1.25,
+            colors: [Color(0xFF1F111A), Color(0xFF0A0D14), AppColors.background],
+            stops: [0.0, 0.5, 1.0],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Container(
+                  padding: const EdgeInsets.all(28),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface.withValues(alpha: 0.9),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+                    boxShadow: const [BoxShadow(color: Color(0xAA000000), blurRadius: 48, offset: Offset(0, 20))],
+                  ),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.isOnboarding) ...[
+                          Center(
+                            child: Container(
+                              width: 60,
+                              height: 60,
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [AppColors.accentGlow, AppColors.accent],
+                                ),
+                                borderRadius: BorderRadius.circular(18),
+                                boxShadow: [
+                                  BoxShadow(color: AppColors.accent.withValues(alpha: 0.45), blurRadius: 24, offset: const Offset(0, 8)),
+                                ],
+                              ),
+                              child: const Icon(Icons.play_arrow_rounded, size: 40, color: Colors.white),
                             ),
+                          ),
+                          const SizedBox(height: 18),
+                          Text(
+                            'Willkommen bei IpFlix',
+                            textAlign: TextAlign.center,
+                            style: textTheme.headlineMedium,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Verbinde deinen Xtream-Zugang oder deine M3U-Playlist.',
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodyMedium?.copyWith(color: AppColors.textSecondary),
+                          ),
+                          const SizedBox(height: 28),
+                        ],
+                        SegmentedButton<PlaylistKind>(
+                          segments: const [
+                            ButtonSegment(
+                              value: PlaylistKind.xtream,
+                              label: Text('Xtream'),
+                              icon: Icon(Icons.dns_outlined),
+                            ),
+                            ButtonSegment(
+                              value: PlaylistKind.m3uUrl,
+                              label: Text('M3U URL'),
+                              icon: Icon(Icons.link),
+                            ),
+                            // Im Browser gibt es keinen Dateipfad zum Kopieren.
+                            if (!kIsWeb)
+                              ButtonSegment(
+                                value: PlaylistKind.m3uFile,
+                                label: Text('Datei'),
+                                icon: Icon(Icons.folder_open),
+                              ),
+                          ],
+                          selected: {_kind},
+                          onSelectionChanged: _busy ? null : (s) => setState(() => _kind = s.first),
+                        ),
+                        const SizedBox(height: 24),
+                        TextFormField(
+                          controller: _name,
+                          decoration: const InputDecoration(labelText: 'Name (optional)'),
+                        ),
+                        const SizedBox(height: 12),
+                        ..._fieldsForKind(),
+                        if (_error != null) ...[
+                          const SizedBox(height: 16),
+                          Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                        ],
+                        const SizedBox(height: 24),
+                        FilledButton(
+                          onPressed: _busy ? null : _submit,
+                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          child: _busy
+                              ? const SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : Text(_kind == PlaylistKind.xtream ? 'Anmelden' : 'Hinzufügen'),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -23,15 +24,46 @@ enum LogoTone {
 }
 
 /// Wertet Logos einmal klein aus und merkt sich das Ergebnis je Adresse.
+/// Begrenzt parallele Analysen, damit schnelles Scrollen durch hunderte Sender
+/// weder Netz noch Hauptthread blockiert.
 abstract final class LogoAnalyzer {
   static const _size = 48;
+  static const _maxConcurrent = 4;
+  static const _maxCacheEntries = 2000;
   static final _results = <String, LogoTone>{};
   static final _pending = <String, Future<LogoTone>>{};
+  static final _queue = Queue<void Function()>();
+  static int _active = 0;
 
   static LogoTone? cached(String url) => _results[url];
 
-  static Future<LogoTone> analyze(String url, String userAgent) =>
-      _pending[url] ??= _run(url, userAgent).catchError((_) => LogoTone.normal).then((tone) => _results[url] = tone);
+  static Future<LogoTone> analyze(String url, String userAgent) {
+    final existing = _results[url];
+    if (existing != null) return Future.value(existing);
+    return _pending[url] ??= _enqueue(url, userAgent).catchError((_) => LogoTone.normal).then((tone) {
+      _pending.remove(url);
+      if (_results.length >= _maxCacheEntries) _results.remove(_results.keys.first);
+      return _results[url] = tone;
+    });
+  }
+
+  static Future<LogoTone> _enqueue(String url, String userAgent) {
+    final completer = Completer<LogoTone>();
+    void start() {
+      _active++;
+      _run(url, userAgent).then(completer.complete, onError: completer.completeError).whenComplete(() {
+        _active--;
+        if (_queue.isNotEmpty) _queue.removeFirst()();
+      });
+    }
+
+    if (_active < _maxConcurrent) {
+      start();
+    } else {
+      _queue.add(start);
+    }
+    return completer.future;
+  }
 
   static Future<LogoTone> _run(String url, String userAgent) async {
     final provider = ResizeImage(NetworkImage(proxiedUrl(url, userAgent: userAgent), headers: {'User-Agent': userAgent}), width: _size);

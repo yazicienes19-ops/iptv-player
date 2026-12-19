@@ -171,6 +171,12 @@
     App.save('personal-watch.' + (scope || App.libraryScope()), state.watched);
   };
 
+  /// Schlüssel der Sender mit Sehzeit, damit der Katalog-Thread nur diese heraussucht.
+  App.watchedKeys = function (scope) {
+    const watched = personalState(scope).watched;
+    return Object.keys(watched).filter((key) => key.indexOf('live:') === 0 && watched[key] && watched[key].seconds >= 30);
+  };
+
   App.mostWatched = function (available, limit, scope) {
     const watched = personalState(scope).watched;
     const seen = Object.create(null);

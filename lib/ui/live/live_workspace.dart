@@ -88,9 +88,10 @@ class LiveWorkspace extends ConsumerWidget {
     return DecoratedBox(
       decoration: const BoxDecoration(
         gradient: RadialGradient(
-          center: Alignment(-0.6, -1),
-          radius: 1.4,
-          colors: [Color(0xFF1A1218), AppColors.background],
+          center: Alignment(-0.7, -1.1),
+          radius: 1.5,
+          colors: [Color(0xFF1A1018), Color(0xFF0B0E16), AppColors.background],
+          stops: [0.0, 0.45, 1.0],
         ),
       ),
       child: SafeArea(
@@ -172,22 +173,32 @@ class _PlayerHeader extends StatelessWidget {
         final playerWidth = (constraints.maxWidth - LiveWorkspace.padding * 2) * 0.58;
         final height = (playerWidth * 9 / 16).clamp(200.0, screenHeight * 0.55);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(LiveWorkspace.padding, 20, LiveWorkspace.padding, 8),
+          padding: const EdgeInsets.fromLTRB(LiveWorkspace.padding, 26, LiveWorkspace.padding, 10),
           child: SizedBox(
             height: height,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: SizedBox(
-                    width: height * 16 / 9,
-                    child: PlayerView(
-                      onToggleFullscreen: () => Navigator.of(context).push(FullscreenPlayerPage.route()),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0xB3000000), blurRadius: 36, offset: Offset(0, 14)),
+                      BoxShadow(color: Color(0x1FFF375F), blurRadius: 48, spreadRadius: 2),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(17),
+                    child: SizedBox(
+                      width: height * 16 / 9,
+                      child: PlayerView(
+                        onToggleFullscreen: () => Navigator.of(context).push(FullscreenPlayerPage.route()),
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 14),
                 Expanded(
                   child: NowPlayingPanel(key: ValueKey(channel.id), channel: channel),
                 ),

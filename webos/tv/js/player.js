@@ -39,6 +39,23 @@
   function watchClock() {
     return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
   }
+  function isWebOsTv() {
+    return typeof window !== 'undefined' && !!(window.webOSSystem || window.PalmSystem);
+  }
+  function swapLiveExt(address) {
+    const m = /^([\s\S]*\/live\/[^/?#]+\/[^/?#]+\/[^/?#]+)\.(ts|m3u8)(\?.*)?$/i.exec(address || '');
+    if (!m) return null;
+    const next = m[2].toLowerCase() === 'ts' ? 'm3u8' : 'ts';
+    return m[1] + '.' + next + (m[3] || '');
+  }
+  function mediaMimeFor(address) {
+    const lower = String(address || '').toLowerCase().split('?')[0];
+    if (/\.m3u8$/.test(lower)) return 'application/vnd.apple.mpegurl';
+    if (/\.ts$/.test(lower)) return 'video/mp2t';
+    if (/\.mkv$/.test(lower)) return 'video/x-matroska';
+    if (/\.mp4$|\.m4v$/.test(lower)) return 'video/mp4';
+    return null;
+  }
 
   function PlayerScreen(item, queue) {
     this.recreate = () => new PlayerScreen(item, queue);
@@ -73,7 +90,14 @@
       this.updateTracks();
       this.renderOverlay();
     });
-    this.el.addEventListener('mousemove', () => this.showOverlay());
+    this.lastMoveAt = 0;
+    this.el.addEventListener('mousemove', () => {
+      const now = Date.now();
+      if (now - this.lastMoveAt < 250) return;
+      this.lastMoveAt = now;
+      if (this.overlay.classList.contains('show')) this.scheduleHide();
+      else this.showOverlay();
+    });
     this.video.addEventListener('click', () => { if (!this.locked) this.togglePause(); });
     this.overlay.addEventListener('click', (event) => { if (event.target === this.overlay && !this.locked) this.togglePause(); });
     this.el.addEventListener('focusin', () => this.showOverlay());
@@ -82,8 +106,12 @@
     document.addEventListener('fullscreenchange', this.fullscreenChanged);
     document.addEventListener('webkitfullscreenchange', this.fullscreenChanged);
     this.watchVisibilityChanged = () => {
-      if (document.hidden) this.pauseLiveWatch();
-      else this.resumeLiveWatch();
+      if (document.hidden) {
+        this.pauseLiveWatch();
+        if (isWebOsTv() && !this.video.paused) this.video.pause();
+      } else {
+        this.resumeLiveWatch();
+      }
     };
     this.watchPageHidden = () => this.pauseLiveWatch();
     document.addEventListener('visibilitychange', this.watchVisibilityChanged);
@@ -178,6 +206,43 @@
   PlayerScreen.prototype.item = function () { return this.queue[this.index]; };
   PlayerScreen.prototype.isLive = function () { return this.item().kind === 'live'; };
 
+  PlayerScreen.prototype.releaseVideo = function () {
+    const v = this.video;
+    if (!v) return;
+    try { v.pause(); } catch (e) {}
+    if (v.removeAttribute) v.removeAttribute('src');
+    if (v.firstChild) {
+      while (v.firstChild) v.removeChild(v.firstChild);
+    }
+    if (v.load) {
+      try { v.load(); } catch (e) {}
+    }
+  };
+
+  PlayerScreen.prototype.attachSource = function (url, direct) {
+    const v = this.video;
+    this.releaseVideo();
+    // Auf LG webOS (Starfish) kann <source type="...;mediaOption=..."> den
+    // User-Agent direkt im Hardware-Decoder senden — ganz ohne langsamen Node-Proxy.
+    const mime = mediaMimeFor(url);
+    if (direct && isWebOsTv() && mime && document && document.createElement) {
+      const ua = App.settings && App.settings.userAgent;
+      const option = {
+        option: {
+          transmission: ua ? { httpHeader: { 'user-agent': ua } } : {},
+          adaptiveStreaming: { maxWidth: 3840, maxHeight: 2160 },
+        },
+      };
+      const source = document.createElement('source');
+      source.src = url;
+      source.type = mime + ';mediaOption=' + encodeURIComponent(JSON.stringify(option));
+      v.appendChild(source);
+      if (v.load) v.load();
+      return;
+    }
+    v.src = url;
+  };
+
   PlayerScreen.prototype.open = function () {
     // Der bisherige Eintrag bleibt im Tracker erhalten, auch wenn index schon
     // auf den nächsten Sender zeigt. So landet Sehzeit nie beim falschen Sender.
@@ -206,13 +271,27 @@
         if (!this.destroyed && item === this.item()) { this.epg = epg; this.renderOverlay(); }
       }, () => {});
     }
-    this.video.src = App.proxied(App.provider.streamUrl(item));
+    // Direkt wie andere IPTV-Apps: Der Hilfsdienst (altes Node auf dem Fernseher)
+    // ist nur Rückfallweg (pro Stream, nicht dauerhaft für die ganze Sitzung).
+    let address = App.provider.streamUrl(item);
+    if (this.isLive() && this.swappedFormat) {
+      const alt = swapLiveExt(address);
+      if (alt) address = alt;
+    } else if (this.isLive() && App.learnedLiveFormat) {
+      const m = /^([\s\S]*\/live\/[^/?#]+\/[^/?#]+\/[^/?#]+)\.(ts|m3u8)(\?.*)?$/i.exec(address || '');
+      if (m && m[2].toLowerCase() !== App.learnedLiveFormat) {
+        address = m[1] + '.' + App.learnedLiveFormat + (m[3] || '');
+      }
+    }
+    this.currentUrl = address;
+    this.direct = /^http:\/\//i.test(address) && !this.useProxy;
+    this.attachSource(this.direct ? address : App.proxied(address), this.direct);
     this.video.style.objectFit = FITS[this.fit].value;
     const playing = this.video.play();
     if (playing && playing.catch) playing.catch(() => { if (!this.destroyed) this.showOverlay(); });
     this.watchdog = setTimeout(() => {
       if (!this.started && !this.video.paused) this.fail('Zeitüberschreitung: Der Sender liefert keine Daten.');
-    }, START_TIMEOUT_MS);
+    }, this.direct ? 10000 : START_TIMEOUT_MS);
     this.showOverlay();
   };
 
@@ -221,6 +300,10 @@
     this.stopTimers();
     this.started = true;
     this.retries = 0;
+    if (this.isLive() && this.swappedFormat && this.currentUrl) {
+      const m = /\.(ts|m3u8)(\?.*)?$/i.exec(this.currentUrl);
+      if (m) App.learnedLiveFormat = m[1].toLowerCase();
+    }
     this.spinner.classList.remove('show');
     this.error.classList.remove('show');
     this.resumeLiveWatch();
@@ -239,12 +322,16 @@
   PlayerScreen.prototype.onTime = function () {
     const v = this.video;
     this.sampleLiveWatch();
-    if (this.lastTime != null && v.currentTime > this.lastTime + 0.2) {
+    if (this.lastTime == null) {
+      this.lastTime = v.currentTime;
+    } else if (v.currentTime > this.lastTime + 0.2 || v.currentTime < this.lastTime - 0.5) {
+      // Nur bei echtem Fortschritt aktualisieren: Vorher wurde lastTime bei jedem
+      // timeupdate überschrieben, wodurch der Stall-Watchdog laufende Streams alle 15 s abbrach!
+      this.lastTime = v.currentTime;
       if (!this.started || this.retryTimer || this.error.classList.contains('show') || this.spinner.classList.contains('show')) this.onPlaying();
       this.lastProgressAt = Date.now();
     }
-    this.lastTime = v.currentTime;
-    if (!this.isLive() && Math.abs(v.currentTime - this.lastSaved) > 10) {
+    if (!this.isLive() && Math.abs(v.currentTime - this.lastSaved) > 30) {
       this.lastSaved = v.currentTime;
       App.saveProgress(this.item(), v.currentTime, v.duration, this.playlistScope);
     }
@@ -260,6 +347,19 @@
 
   PlayerScreen.prototype.fail = function (message) {
     if (this.destroyed || this.retryTimer) return;
+    // 1. Rückfall: Bei Live-Sendern zuerst alternatives Format (.m3u8 ↔ .ts) direkt testen.
+    if (this.isLive && this.isLive() && !this.started && !this.swappedFormat && swapLiveExt(this.currentUrl)) {
+      this.swappedFormat = true;
+      this.open();
+      return;
+    }
+    // 2. Rückfall: Erst danach nur für DIESEN Stream über den Hilfsdienst (kein globales Vergiften).
+    if (this.direct && !this.started && !this.useProxy) {
+      this.useProxy = true;
+      this.swappedFormat = false;
+      this.open();
+      return;
+    }
     this.pauseLiveWatch();
     clearTimeout(this.watchdog);
     this.spinner.classList.remove('show');
@@ -311,7 +411,7 @@
     if (watch.playing && !this.destroyed && !document.hidden && !video.paused && !video.seeking &&
         elapsed > 0 && elapsed <= 5 && moved > 0 && moved <= elapsed * rate + 2) {
       watch.seconds += Math.min(elapsed, moved / rate);
-      if (watch.seconds >= 15) this.flushLiveWatch();
+      if (watch.seconds >= 45) this.flushLiveWatch();
     }
     watch.at = now;
     watch.position = position;
@@ -340,6 +440,8 @@
     if (this.locked || this.queue.length < 2) return;
     this.index = (this.index + delta + this.queue.length) % this.queue.length;
     this.retries = 0;
+    this.useProxy = false;
+    this.swappedFormat = false;
     this.open();
   };
 
@@ -348,6 +450,8 @@
     if (!automatic) App.saveProgress(this.item(), this.video.currentTime, this.video.duration, this.playlistScope);
     this.index++;
     this.retries = 0;
+    this.useProxy = false;
+    this.swappedFormat = false;
     this.open();
   };
 
@@ -652,6 +756,15 @@
     }
     if (key === 'yellow') return this.cycleFit(), true;
     if (key === 'green') return this.cycleAudio(), true;
+    if (key === 'info') {
+      if (this.overlay.classList.contains('show')) {
+        this.overlay.classList.remove('show');
+        this.el.classList.remove('controls-visible');
+      } else {
+        this.showOverlay();
+      }
+      return true;
+    }
     this.showOverlay();
     return true;
   };
@@ -687,9 +800,7 @@
         } catch (e) { /* Decoder auch bei einem bereits verlassenen Vollbild freigeben. */ }
       }
     }
-    this.video.pause();
-    this.video.removeAttribute('src');
-    this.video.load();
+    this.releaseVideo();
   };
 
   App.PlayerScreen = PlayerScreen;

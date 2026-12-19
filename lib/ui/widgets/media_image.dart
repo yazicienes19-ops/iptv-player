@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../providers/app_providers.dart';
 import '../../services/webos.dart';
 
+import '../effects.dart';
 import '../theme.dart';
 
 /// Netzwerkbild mit sanftem Einblenden und ruhigem Platzhalter.
@@ -86,6 +87,9 @@ class _BlurredPoster extends StatelessWidget {
       return const DecoratedBox(
         decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF2A1215), AppColors.background])),
       );
+    }
+    if (Effects.reduced) {
+      return Opacity(opacity: 0.4, child: MediaImage(url: poster, cacheWidth: 300));
     }
     return ClipRect(
       child: ImageFiltered(

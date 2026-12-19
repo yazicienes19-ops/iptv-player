@@ -13,6 +13,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/imdb_providers.dart';
 import '../../services/personal_library.dart';
 import '../detail/detail_page.dart';
+import '../effects.dart';
 import '../theme.dart';
 import '../widgets/channel_views.dart';
 import '../widgets/common.dart';
@@ -112,7 +113,7 @@ class BrowseView extends ConsumerWidget {
             ),
             // Suche schwebt oben rechts über dem Banner.
             Positioned(
-              top: compact ? 12 : 24,
+              top: compact ? 12 : 34,
               right: hPad,
               left: compact ? hPad + leftInset : null,
               child: SizedBox(
@@ -370,8 +371,8 @@ class HeroBanner extends ConsumerWidget {
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [Color(0xF5090B10), Color(0xB3090B10), Color(0x1A090B10)],
-                        stops: [0, 0.52, 1],
+                        colors: [Color(0xFA07090E), Color(0xBF07090E), Color(0x1407090E)],
+                        stops: [0, 0.50, 1],
                       ),
                     ),
                   ),
@@ -380,8 +381,8 @@ class HeroBanner extends ConsumerWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x66090B10), Color(0x00090B10), Color(0xFF090B10)],
-                        stops: [0, 0.3, 1],
+                        colors: [Color(0x7007090E), Color(0x0007090E), Color(0xFF07090E)],
+                        stops: [0, 0.35, 1],
                       ),
                     ),
                   ),
@@ -389,9 +390,9 @@ class HeroBanner extends ConsumerWidget {
               ),
             ),
             ConstrainedBox(
-              constraints: BoxConstraints(minHeight: compact ? 500 : 540),
+              constraints: BoxConstraints(minHeight: compact ? 500 : 570),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(leftInset + horizontalPadding, 90, horizontalPadding, 64),
+                padding: EdgeInsets.fromLTRB(leftInset + horizontalPadding, compact ? 90 : 108, horizontalPadding, 64),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -640,6 +641,13 @@ class _AmbientGlow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (poster == null) return const ColoredBox(color: AppColors.background);
+    if (Effects.reduced) {
+      // Fernseher: Poster nur abgedunkelt statt weichgezeichnet (spart Grafikleistung).
+      return ColoredBox(
+        color: AppColors.background,
+        child: Opacity(opacity: 0.35, child: MediaImage(url: poster, cacheWidth: 240)),
+      );
+    }
     return ColoredBox(
       color: AppColors.background,
       child: Opacity(
@@ -665,11 +673,15 @@ class _HeroPoster extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: const [BoxShadow(color: Color(0xCC000000), blurRadius: 40, offset: Offset(0, 18))],
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        boxShadow: const [
+          BoxShadow(color: Color(0xDD000000), blurRadius: 48, offset: Offset(0, 22)),
+          BoxShadow(color: Color(0x28FF375F), blurRadius: 44, offset: Offset(0, 8)),
+        ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(15),
         child: SizedBox(
           height: height,
           child: AspectRatio(
