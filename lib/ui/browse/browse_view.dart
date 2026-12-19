@@ -56,72 +56,75 @@ class BrowseView extends ConsumerWidget {
         if (rows.isEmpty) {
           return EmptyView(icon: Icons.movie_outlined, message: 'Keine ${type.label} für diese Sprache.');
         }
-        return Stack(
-          children: [
-            CustomScrollView(
-              slivers: [
-                if (!filtering)
-                  SliverToBoxAdapter(
-                    child: HeroCarousel(
-                      items: pickHeroItems(rows),
-                      compact: compact,
-                      leftInset: leftInset,
-                      horizontalPadding: hPad,
-                    ),
-                  )
-                else
-                  SliverToBoxAdapter(child: SizedBox(height: compact ? 72 : 96)),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 4, bottom: 24),
-                    child: CategoryPills(type: type, horizontalPadding: hPad, leadingInset: leftInset),
-                  ),
-                ),
-                if (type == ContentType.movie)
-                  SliverToBoxAdapter(
-                    child: ImdbFilters(left: leftInset + hPad, right: hPad),
-                  ),
-                if (query.isNotEmpty)
+        return DecoratedBox(
+          decoration: const BoxDecoration(gradient: AppGradients.cinemaCanvas),
+          child: Stack(
+            children: [
+              CustomScrollView(
+                slivers: [
+                  if (!filtering)
+                    SliverToBoxAdapter(
+                      child: HeroCarousel(
+                        items: pickHeroItems(rows),
+                        compact: compact,
+                        leftInset: leftInset,
+                        horizontalPadding: hPad,
+                      ),
+                    )
+                  else
+                    SliverToBoxAdapter(child: SizedBox(height: compact ? 72 : 96)),
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(leftInset + hPad, 0, hPad, 20),
-                      child: Text('Ergebnisse für „$query“', style: Theme.of(context).textTheme.headlineSmall),
+                      padding: const EdgeInsets.only(top: 6, bottom: 24),
+                      child: CategoryPills(type: type, horizontalPadding: hPad, leadingInset: leftInset),
                     ),
                   ),
-                if (filtering)
-                  ...filteredGridSlivers(
-                    context,
-                    ref,
-                    type: type,
-                    padding: EdgeInsets.only(left: leftInset + hPad, right: hPad),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.only(bottom: 40),
-                    sliver: SliverList.builder(
-                      itemCount: rows.length,
-                      itemBuilder: (context, i) => CategoryRow(
-                        category: rows[i].$1,
-                        channels: rows[i].$2,
-                        horizontalPadding: hPad,
-                        leftInset: leftInset,
-                        posterWidth: compact ? 112 : 158,
+                  if (type == ContentType.movie)
+                    SliverToBoxAdapter(
+                      child: ImdbFilters(left: leftInset + hPad, right: hPad),
+                    ),
+                  if (query.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(leftInset + hPad, 0, hPad, 20),
+                        child: Text('Ergebnisse für „$query“', style: Theme.of(context).textTheme.headlineSmall),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            // Suche schwebt oben rechts über dem Banner.
-            Positioned(
-              top: compact ? 12 : 34,
-              right: hPad,
-              left: compact ? hPad + leftInset : null,
-              child: SizedBox(
-                width: compact ? null : 320,
-                child: GlassSearch(section: section),
+                  if (filtering)
+                    ...filteredGridSlivers(
+                      context,
+                      ref,
+                      type: type,
+                      padding: EdgeInsets.only(left: leftInset + hPad, right: hPad),
+                    )
+                  else
+                    SliverPadding(
+                      padding: const EdgeInsets.only(bottom: 48),
+                      sliver: SliverList.builder(
+                        itemCount: rows.length,
+                        itemBuilder: (context, i) => CategoryRow(
+                          category: rows[i].$1,
+                          channels: rows[i].$2,
+                          horizontalPadding: hPad,
+                          leftInset: leftInset,
+                          posterWidth: compact ? 114 : 162,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            ),
-          ],
+              // Suche schwebt oben rechts über dem Banner.
+              Positioned(
+                top: compact ? 12 : 34,
+                right: hPad,
+                left: compact ? hPad + leftInset : null,
+                child: SizedBox(
+                  width: compact ? null : 330,
+                  child: GlassSearch(section: section),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -136,11 +139,18 @@ class GlassSearch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Glass(
-      radius: 14,
-      tint: const Color(0xCC10141C),
+      radius: 999,
+      blur: 24,
+      tint: const Color(0xCC0A0E18),
       child: Theme(
         data: Theme.of(context).copyWith(
-          inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(fillColor: Colors.transparent),
+          inputDecorationTheme: Theme.of(context).inputDecorationTheme.copyWith(
+            fillColor: Colors.transparent,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          ),
         ),
         child: SearchField(section: section, hintText: 'Titel, Genres oder „Filme wie …“'),
       ),
@@ -254,6 +264,7 @@ class HeroCarousel extends StatefulWidget {
 
 class _HeroCarouselState extends State<HeroCarousel> {
   int _index = 0;
+  bool _hovered = false;
   Timer? _timer;
 
   @override
@@ -268,6 +279,12 @@ class _HeroCarouselState extends State<HeroCarousel> {
     _timer = Timer.periodic(const Duration(seconds: 8), (_) {
       if (mounted) setState(() => _index = (_index + 1) % widget.items.length);
     });
+  }
+
+  void _step(int delta) {
+    if (widget.items.length < 2) return;
+    setState(() => _index = (_index + delta + widget.items.length) % widget.items.length);
+    _restart();
   }
 
   @override
@@ -285,45 +302,120 @@ class _HeroCarouselState extends State<HeroCarousel> {
   @override
   Widget build(BuildContext context) {
     final channel = widget.items[_index];
-    return Stack(
-      children: [
-        AnimatedSwitcher(
-          duration: const Duration(milliseconds: 700),
-          child: HeroBanner(
-            key: ValueKey(channel.id),
-            channel: channel,
-            compact: widget.compact,
-            leftInset: widget.leftInset,
-            horizontalPadding: widget.horizontalPadding,
-          ),
-        ),
-        if (widget.items.length > 1)
-          Positioned(
-            right: widget.horizontalPadding,
-            bottom: 24,
-            child: Row(
-              children: [
-                for (var i = 0; i < widget.items.length; i++)
-                  GestureDetector(
-                    onTap: () {
-                      setState(() => _index = i);
-                      _restart();
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      margin: const EdgeInsets.only(left: 7),
-                      width: i == _index ? 26 : 6,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: i == _index ? 0.9 : 0.35),
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                    ),
-                  ),
-              ],
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: Stack(
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 700),
+            child: HeroBanner(
+              key: ValueKey(channel.id),
+              channel: channel,
+              compact: widget.compact,
+              leftInset: widget.leftInset,
+              horizontalPadding: widget.horizontalPadding,
             ),
           ),
-      ],
+          if (!widget.compact && widget.items.length > 1)
+            Positioned(
+              right: widget.horizontalPadding,
+              bottom: 66,
+              child: AnimatedOpacity(
+                opacity: _hovered ? 1 : 0,
+                duration: const Duration(milliseconds: 220),
+                child: IgnorePointer(
+                  ignoring: !_hovered,
+                  child: Row(
+                    children: [
+                      _HeroArrow(icon: Icons.chevron_left_rounded, onTap: () => _step(-1)),
+                      const SizedBox(width: 8),
+                      _HeroArrow(icon: Icons.chevron_right_rounded, onTap: () => _step(1)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (widget.items.length > 1)
+            Positioned(
+              right: widget.horizontalPadding,
+              bottom: 24,
+              child: Glass(
+                radius: 999,
+                blur: 16,
+                tint: const Color(0x8805070C),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (var i = 0; i < widget.items.length; i++)
+                      GestureDetector(
+                        onTap: () {
+                          setState(() => _index = i);
+                          _restart();
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOutCubic,
+                          margin: EdgeInsets.only(left: i == 0 ? 0 : 7),
+                          width: i == _index ? 28 : 6,
+                          height: 6,
+                          decoration: BoxDecoration(
+                            gradient: i == _index ? AppGradients.accentPill : null,
+                            color: i == _index ? null : Colors.white.withValues(alpha: 0.3),
+                            borderRadius: BorderRadius.circular(999),
+                            boxShadow: [
+                              if (i == _index)
+                                BoxShadow(color: AppColors.accent.withValues(alpha: 0.5), blurRadius: 10),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HeroArrow extends StatefulWidget {
+  const _HeroArrow({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  State<_HeroArrow> createState() => _HeroArrowState();
+}
+
+class _HeroArrowState extends State<_HeroArrow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeFocus(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: _hovered ? 1.08 : 1,
+            duration: const Duration(milliseconds: 140),
+            child: Glass(
+              radius: 999,
+              blur: 18,
+              tint: _hovered ? const Color(0xDD1A2236) : const Color(0x99080C15),
+              padding: const EdgeInsets.all(8),
+              child: Icon(widget.icon, size: 22, color: Colors.white),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -371,8 +463,8 @@ class HeroBanner extends ConsumerWidget {
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        colors: [Color(0xFA07090E), Color(0xBF07090E), Color(0x1407090E)],
-                        stops: [0, 0.50, 1],
+                        colors: [Color(0xFC05070C), Color(0xC805070C), Color(0x1805070C)],
+                        stops: [0, 0.48, 1],
                       ),
                     ),
                   ),
@@ -381,8 +473,8 @@ class HeroBanner extends ConsumerWidget {
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [Color(0x7007090E), Color(0x0007090E), Color(0xFF07090E)],
-                        stops: [0, 0.35, 1],
+                        colors: [Color(0x6605070C), Color(0x0005070C), Color(0xFF05070C)],
+                        stops: [0, 0.34, 1],
                       ),
                     ),
                   ),
@@ -390,9 +482,9 @@ class HeroBanner extends ConsumerWidget {
               ),
             ),
             ConstrainedBox(
-              constraints: BoxConstraints(minHeight: compact ? 500 : 570),
+              constraints: BoxConstraints(minHeight: compact ? 500 : 610),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(leftInset + horizontalPadding, compact ? 90 : 108, horizontalPadding, 64),
+                padding: EdgeInsets.fromLTRB(leftInset + horizontalPadding, compact ? 90 : 114, horizontalPadding, 66),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
@@ -402,58 +494,90 @@ class HeroBanner extends ConsumerWidget {
                         mainAxisAlignment: MainAxisAlignment.end,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            channel.type == ContentType.series ? 'SERIEN ENTDECKEN' : 'DEIN NÄCHSTER FILM',
-                            style: const TextStyle(
-                              color: AppColors.accent,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 2.4,
-                              fontSize: 11,
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: AppColors.accent.withValues(alpha: 0.32)),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.accentGlow,
+                                    shape: BoxShape.circle,
+                                    boxShadow: [
+                                      BoxShadow(color: AppColors.accent.withValues(alpha: 0.9), blurRadius: 8),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    channel.type == ContentType.series ? 'SERIEN ENTDECKEN' : 'DEIN NÄCHSTER FILM',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.accentGlow,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 2.0,
+                                      fontSize: 10.5,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 14),
                           ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 620),
+                            constraints: const BoxConstraints(maxWidth: 680),
                             child: Text(
                               name.title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: (compact ? textTheme.headlineMedium : textTheme.displaySmall)?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                fontSize: compact ? 32 : 44,
-                                height: 1.08,
-                                letterSpacing: -1.2,
+                                fontWeight: FontWeight.w900,
+                                fontSize: compact ? 32 : 50,
+                                height: 1.05,
+                                letterSpacing: -1.5,
+                                shadows: const [
+                                  Shadow(color: Color(0xAA000000), blurRadius: 28, offset: Offset(0, 6)),
+                                ],
                               ),
                             ),
                           ),
-                          const SizedBox(height: 14),
+                          const SizedBox(height: 16),
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               if (isNew) const HeroPill(text: 'NEU', accent: true),
+                              if (details?.rating != null && details!.rating! > 0)
+                                HeroPill(text: '★ ${details.rating!.toStringAsFixed(1)}', gold: true),
                               for (final q in name.qualities.take(2)) HeroPill(text: q.label),
                               if (year != null) HeroPill(text: '$year'),
                               if (category != null) HeroPill(text: category),
                               if (seasons.isNotEmpty) HeroPill(text: seasonSummary(seasons)),
-                              if (details?.rating != null && details!.rating! > 0)
-                                HeroPill(text: '★ ${details.rating!.toStringAsFixed(1)}'),
                             ],
                           ),
                           if (!compact && details?.plot != null) ...[
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 14),
                             ConstrainedBox(
                               constraints: const BoxConstraints(maxWidth: 560),
                               child: Text(
                                 details!.plot!,
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 15, height: 1.55, color: Color(0xFFBAC2D0)),
+                                style: const TextStyle(fontSize: 15, height: 1.58, color: Color(0xFFC5CDDC)),
                               ),
                             ),
                           ],
-                          const SizedBox(height: 24),
+                          const SizedBox(height: 26),
                           Wrap(
                             spacing: 12,
                             runSpacing: 12,
@@ -480,7 +604,7 @@ class HeroBanner extends ConsumerWidget {
                     ),
                     if (showPoster && details?.backdrop == null && channel.logo != null) ...[
                       const SizedBox(width: 48),
-                      _HeroPoster(channel: channel, height: 330),
+                      _HeroPoster(channel: channel, height: 345),
                     ],
                   ],
                 ),
@@ -516,22 +640,37 @@ class HeroBanner extends ConsumerWidget {
 
 /// Metadaten-Pill im Banner (NEU, 4K, Jahr, Kategorie …).
 class HeroPill extends StatelessWidget {
-  const HeroPill({super.key, required this.text, this.accent = false});
+  const HeroPill({super.key, required this.text, this.accent = false, this.gold = false});
 
   final String text;
   final bool accent;
+  final bool gold;
 
   @override
   Widget build(BuildContext context) {
+    final bg = accent
+        ? null
+        : gold
+        ? AppColors.gold.withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.08);
+    final border = accent
+        ? AppColors.accentGlow.withValues(alpha: 0.45)
+        : gold
+        ? AppColors.gold.withValues(alpha: 0.36)
+        : Colors.white.withValues(alpha: 0.14);
+    final fg = accent
+        ? Colors.white
+        : gold
+        ? AppColors.gold
+        : AppColors.textPrimary;
     return Container(
       constraints: const BoxConstraints(maxWidth: 260),
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
       decoration: BoxDecoration(
-        color: accent ? AppColors.accent.withValues(alpha: 0.16) : Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: accent ? AppColors.accent.withValues(alpha: 0.25) : Colors.white.withValues(alpha: 0.1),
-        ),
+        gradient: accent ? AppGradients.accentPill : null,
+        color: bg,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: border),
       ),
       child: Text(
         text,
@@ -539,9 +678,9 @@ class HeroPill extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           fontSize: 12,
-          fontWeight: accent ? FontWeight.w800 : FontWeight.w600,
-          letterSpacing: accent ? 1 : 0.2,
-          color: accent ? AppColors.accent : AppColors.textPrimary,
+          fontWeight: accent || gold ? FontWeight.w800 : FontWeight.w600,
+          letterSpacing: accent ? 0.9 : 0.2,
+          color: fg,
           height: 1.2,
         ),
       ),
@@ -568,39 +707,49 @@ class _PlayButtonState extends State<_PlayButton> {
   @override
   Widget build(BuildContext context) {
     final lit = _hovered || _focused;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: _focused ? AppColors.accent : Colors.transparent, width: 2),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: lit ? 0.35 : 0.2),
-            blurRadius: lit ? 24 : 16,
-            offset: const Offset(0, 6),
-          ),
-        ],
-      ),
-      child: FilledButton.icon(
-        onHover: (v) => setState(() => _hovered = v),
-        onFocusChange: (v) => setState(() => _focused = v),
-        style: FilledButton.styleFrom(
-          backgroundColor: lit ? const Color(0xFFDCE1EA) : AppColors.textPrimary,
-          foregroundColor: AppColors.background,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 17),
-          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+    return AnimatedScale(
+      scale: lit ? 1.03 : 1,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOutCubic,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: _focused ? AppColors.accent : Colors.transparent, width: 2),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.white.withValues(alpha: lit ? 0.24 : 0.1),
+              blurRadius: lit ? 26 : 16,
+              offset: const Offset(0, 6),
+            ),
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.45),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
         ),
-        onPressed: widget.onPressed,
-        icon: Icon(widget.icon, size: 24),
-        label: Text(widget.label),
+        child: FilledButton.icon(
+          onHover: (v) => setState(() => _hovered = v),
+          onFocusChange: (v) => setState(() => _focused = v),
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: AppColors.background,
+            shape: const StadiumBorder(),
+            padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 17),
+            textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, letterSpacing: -0.2),
+          ),
+          onPressed: widget.onPressed,
+          icon: Icon(widget.icon, size: 24),
+          label: Text(widget.label),
+        ),
       ),
     );
   }
 }
 
 /// Glas-Knopf (Meine Liste, Infos).
-class _GlassButton extends StatelessWidget {
+class _GlassButton extends StatefulWidget {
   const _GlassButton({required this.icon, required this.onPressed, this.label, this.tooltip});
 
   final IconData icon;
@@ -609,26 +758,46 @@ class _GlassButton extends StatelessWidget {
   final String? tooltip;
 
   @override
+  State<_GlassButton> createState() => _GlassButtonState();
+}
+
+class _GlassButtonState extends State<_GlassButton> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final style = FilledButton.styleFrom(
-      backgroundColor: Colors.white.withValues(alpha: 0.09),
+      backgroundColor: Colors.white.withValues(alpha: _hovered ? 0.16 : 0.09),
       foregroundColor: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
-      ),
-      padding: EdgeInsets.symmetric(horizontal: label == null ? 16 : 20, vertical: 17),
+      shape: StadiumBorder(side: BorderSide(color: Colors.white.withValues(alpha: _hovered ? 0.3 : 0.18))),
+      padding: EdgeInsets.symmetric(horizontal: widget.label == null ? 16 : 22, vertical: 17),
       textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
     );
-    final button = label == null
-        ? FilledButton(style: style, onPressed: onPressed, child: Icon(icon, size: 22))
-        : FilledButton.icon(style: style, onPressed: onPressed, icon: Icon(icon, size: 22), label: Text(label!));
-    return Glass(
-      radius: 10,
-      blur: 16,
-      tint: Colors.transparent,
-      border: false,
-      child: tooltip == null ? button : Tooltip(message: tooltip, child: button),
+    final button = widget.label == null
+        ? FilledButton(
+            onHover: (v) => setState(() => _hovered = v),
+            style: style,
+            onPressed: widget.onPressed,
+            child: Icon(widget.icon, size: 22),
+          )
+        : FilledButton.icon(
+            onHover: (v) => setState(() => _hovered = v),
+            style: style,
+            onPressed: widget.onPressed,
+            icon: Icon(widget.icon, size: 22),
+            label: Text(widget.label!),
+          );
+    return AnimatedScale(
+      scale: _hovered ? 1.03 : 1,
+      duration: const Duration(milliseconds: 160),
+      curve: Curves.easeOutCubic,
+      child: Glass(
+        radius: 999,
+        blur: 20,
+        tint: Colors.transparent,
+        border: false,
+        child: widget.tooltip == null ? button : Tooltip(message: widget.tooltip, child: button),
+      ),
     );
   }
 }
@@ -767,38 +936,27 @@ class CategoryRow extends ConsumerWidget {
     final category = this.category;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 28),
+      padding: const EdgeInsets.only(bottom: 30),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(left, 0, horizontalPadding - 8, 2),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title ?? category?.name ?? '',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleMedium
-                        ?.copyWith(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
-                  ),
-                ),
-                if (category != null)
-                  TextButton(
-                    style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
-                    onPressed: () => ref.read(selectedCategoryProvider(category.type).notifier).select(category),
-                    child: Text('Alle ${channels.length}  ›'),
-                  ),
-              ],
-            ),
+          SectionHeader(
+            title: title ?? category?.name ?? '',
+            padding: EdgeInsets.fromLTRB(left, 0, horizontalPadding - 8, 8),
+            count: category != null ? channels.length : null,
+            actionLabel: category != null ? 'Alle anzeigen' : null,
+            onAction: category == null
+                ? null
+                : () => ref.read(selectedCategoryProvider(category.type).notifier).select(category),
           ),
-          SizedBox(
+          HoverScrollRow(
             // Platz für Titelzeile und die Vergrößerung beim Überfahren.
-            height: posterHeight + 48,
-            child: ListView.separated(
+            height: posterHeight + 52,
+            leftInset: leftInset,
+            builder: (context, controller) => ListView.separated(
+              controller: controller,
               scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.only(left: left, right: horizontalPadding, top: 8, bottom: 4),
+              padding: EdgeInsets.only(left: left, right: horizontalPadding, top: 8, bottom: 6),
               clipBehavior: Clip.none,
               itemCount: visible.length,
               separatorBuilder: (_, _) => const SizedBox(width: 18),

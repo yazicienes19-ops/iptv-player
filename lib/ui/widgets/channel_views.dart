@@ -490,9 +490,9 @@ class LogoTile extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: AppColors.logoSurface,
+        gradient: AppGradients.cardGlass,
         borderRadius: radius,
-        border: Border.all(color: Colors.white10),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.11)),
       ),
       child: ClipRRect(
         borderRadius: radius,
@@ -592,22 +592,53 @@ class _LiveCardState extends ConsumerState<LiveCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AnimatedScale(
-                scale: _lit ? 1.04 : 1,
+                scale: _lit ? 1.045 : 1,
                 duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
                 child: AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: Container(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
                     decoration: BoxDecoration(
-                      color: AppColors.logoSurface,
-                      borderRadius: BorderRadius.circular(10),
+                      gradient: AppGradients.cardGlass,
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: isPlaying ? AppColors.accent : Colors.white10,
-                        width: isPlaying ? 2 : 1,
+                        color: isPlaying
+                            ? AppColors.accentGlow
+                            : _focused
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: _lit ? 0.3 : 0.1),
+                        width: isPlaying || _focused ? 2 : 1,
                       ),
+                      boxShadow: [
+                        if (isPlaying) BoxShadow(color: AppColors.accent.withValues(alpha: 0.4), blurRadius: 20),
+                        if (_lit) const BoxShadow(color: Color(0x88000000), blurRadius: 20, offset: Offset(0, 10)),
+                      ],
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(9),
-                      child: LogoImage(url: widget.channel.logo, name: name.title, padding: const EdgeInsets.all(22)),
+                      borderRadius: BorderRadius.circular(15),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          LogoImage(url: widget.channel.logo, name: name.title, padding: const EdgeInsets.all(22)),
+                          if (isPlaying)
+                            Positioned(
+                              left: 8,
+                              bottom: 8,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                decoration: BoxDecoration(
+                                  gradient: AppGradients.accentPill,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: const Text(
+                                  'LIVE',
+                                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.6),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

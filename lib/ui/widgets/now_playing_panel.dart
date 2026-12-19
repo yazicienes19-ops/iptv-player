@@ -138,11 +138,15 @@ class _LiveBadge extends StatelessWidget {
         ? ('VERBINDE …', const Color(0xFFFFB020))
         : ('LIVE', AppColors.live);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(4)),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        gradient: !playback.hasError && !playback.isLoading ? AppGradients.accentPill : null,
+        color: playback.hasError || playback.isLoading ? color : null,
+        borderRadius: BorderRadius.circular(999),
+      ),
       child: Text(
         label,
-        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: Colors.white),
+        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 0.6, color: Colors.white),
       ),
     );
   }
@@ -159,25 +163,25 @@ class _Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white10),
+        gradient: AppGradients.cardGlass,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 16, color: AppColors.textSecondary),
+              Icon(icon, size: 16, color: AppColors.accentGlow),
               const SizedBox(width: 8),
               Text(
                 title.toUpperCase(),
                 style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: 1,
+                  letterSpacing: 1.1,
                   color: AppColors.textSecondary,
                 ),
               ),
@@ -276,11 +280,11 @@ class _CurrentShow extends StatelessWidget {
         Text(item.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
         const SizedBox(height: 10),
         ClipRRect(
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: BorderRadius.circular(999),
           child: LinearProgressIndicator(
             value: item.progressAt(now),
-            minHeight: 4,
-            backgroundColor: AppColors.border,
+            minHeight: 5,
+            backgroundColor: Colors.white.withValues(alpha: 0.12),
             color: AppColors.accent,
           ),
         ),

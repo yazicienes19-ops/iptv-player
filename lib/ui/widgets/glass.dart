@@ -220,26 +220,35 @@ class _GlassPillState extends State<GlassPill> {
         child: GestureDetector(
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 17),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: widget.selected
                   ? Colors.white
                   : lit
                   ? Colors.white.withValues(alpha: 0.16)
-                  : Colors.white.withValues(alpha: 0.07),
-              borderRadius: BorderRadius.circular(22),
+                  : Colors.white.withValues(alpha: 0.065),
+              borderRadius: BorderRadius.circular(999),
               border: Border.all(
-                color: _focused ? Colors.white : Colors.white.withValues(alpha: widget.selected ? 0 : 0.10),
+                color: _focused
+                    ? Colors.white
+                    : widget.selected
+                    ? Colors.white
+                    : Colors.white.withValues(alpha: lit ? 0.24 : 0.11),
                 width: _focused ? 2 : 1,
               ),
+              boxShadow: [
+                if (widget.selected)
+                  BoxShadow(color: Colors.white.withValues(alpha: 0.18), blurRadius: 16, offset: const Offset(0, 4)),
+              ],
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (widget.icon != null) ...[
-                  Icon(widget.icon, size: 16, color: widget.selected ? Colors.black : AppColors.textPrimary),
+                  Icon(widget.icon, size: 16, color: widget.selected ? AppColors.background : AppColors.textPrimary),
                   const SizedBox(width: 6),
                 ],
                 Text(
@@ -247,10 +256,238 @@ class _GlassPillState extends State<GlassPill> {
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: widget.selected ? FontWeight.w700 : FontWeight.w500,
-                    color: widget.selected ? Colors.black : AppColors.textPrimary,
+                    color: widget.selected ? AppColors.background : AppColors.textPrimary,
+                    letterSpacing: -0.1,
                   ),
                 ),
               ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Einheitliche Abschnitts-Überschrift mit feinem Akzentbalken und optionaler Aktion.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader({
+    super.key,
+    required this.title,
+    required this.padding,
+    this.count,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String title;
+  final EdgeInsetsGeometry padding;
+  final int? count;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: padding,
+      child: Row(
+        children: [
+          Container(
+            width: 3.5,
+            height: 18,
+            decoration: BoxDecoration(gradient: AppGradients.accentPill, borderRadius: BorderRadius.circular(4)),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontSize: 21,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                ),
+                if (count != null) ...[
+                  const SizedBox(width: 10),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (actionLabel != null && onAction != null)
+            TextButton(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.textSecondary,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+              ),
+              onPressed: onAction,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(actionLabel!, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                  const SizedBox(width: 2),
+                  const Icon(Icons.chevron_right_rounded, size: 18),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fügt jeder waagerechten Reihe auf Desktop/MacBook beim Überfahren sanfte
+/// Milchglas-Pfeiltasten zum komfortablen Blättern per Maus/Trackpad hinzu.
+class HoverScrollRow extends StatefulWidget {
+  const HoverScrollRow({
+    super.key,
+    required this.height,
+    required this.builder,
+    this.leftInset = 0,
+  });
+
+  final double height;
+  final double leftInset;
+  final Widget Function(BuildContext context, ScrollController controller) builder;
+
+  @override
+  State<HoverScrollRow> createState() => _HoverScrollRowState();
+}
+
+class _HoverScrollRowState extends State<HoverScrollRow> {
+  final _controller = ScrollController();
+  bool _hovered = false;
+  bool _canLeft = false;
+  bool _canRight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_syncEdges);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncEdges());
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_syncEdges);
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _syncEdges() {
+    if (!mounted || !_controller.hasClients) return;
+    final pos = _controller.position;
+    final left = pos.pixels > 8;
+    final right = pos.pixels < pos.maxScrollExtent - 8;
+    if (left != _canLeft || right != _canRight) {
+      setState(() {
+        _canLeft = left;
+        _canRight = right;
+      });
+    }
+  }
+
+  void _scrollBy(double fraction) {
+    if (!_controller.hasClients) return;
+    final pos = _controller.position;
+    final step = (pos.viewportDimension * fraction).clamp(240.0, 900.0);
+    final target = (pos.pixels + step).clamp(0.0, pos.maxScrollExtent);
+    _controller.animateTo(target, duration: const Duration(milliseconds: 380), curve: Curves.easeOutCubic);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      onEnter: (_) {
+        _syncEdges();
+        setState(() => _hovered = true);
+      },
+      onExit: (_) => setState(() => _hovered = false),
+      child: SizedBox(
+        height: widget.height,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            widget.builder(context, _controller),
+            if (_hovered && _canLeft)
+              Positioned(
+                left: widget.leftInset + 10,
+                top: 0,
+                bottom: 34,
+                child: Center(
+                  child: _ScrollArrowButton(icon: Icons.chevron_left_rounded, onTap: () => _scrollBy(-0.78)),
+                ),
+              ),
+            if (_hovered && _canRight)
+              Positioned(
+                right: 12,
+                top: 0,
+                bottom: 34,
+                child: Center(
+                  child: _ScrollArrowButton(icon: Icons.chevron_right_rounded, onTap: () => _scrollBy(0.78)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScrollArrowButton extends StatefulWidget {
+  const _ScrollArrowButton({required this.icon, required this.onTap});
+
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  State<_ScrollArrowButton> createState() => _ScrollArrowButtonState();
+}
+
+class _ScrollArrowButtonState extends State<_ScrollArrowButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return ExcludeFocus(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedScale(
+            scale: _hovered ? 1.1 : 1,
+            duration: const Duration(milliseconds: 140),
+            child: Glass(
+              radius: 999,
+              blur: 18,
+              tint: _hovered ? const Color(0xEE182032) : const Color(0xCC090D16),
+              padding: const EdgeInsets.all(9),
+              child: Icon(widget.icon, size: 24, color: Colors.white),
             ),
           ),
         ),

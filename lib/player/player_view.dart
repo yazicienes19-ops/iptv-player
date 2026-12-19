@@ -597,24 +597,49 @@ class PlaybackControls extends StatelessWidget {
             if (!isLive)
               IconButton(
                 tooltip: '10 Sekunden zurück',
-                iconSize: small ? 26 : 36,
-                padding: EdgeInsets.all(small ? 8 : 16),
+                iconSize: small ? 26 : 34,
+                padding: EdgeInsets.all(small ? 8 : 14),
+                style: small
+                    ? null
+                    : IconButton.styleFrom(
+                        backgroundColor: Colors.black.withValues(alpha: 0.42),
+                        side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+                      ),
                 onPressed: () => onSeek(-10),
                 icon: const Icon(Icons.replay_10_rounded),
               ),
-            IconButton.filled(
-              tooltip: isPlaying ? 'Pause' : 'Abspielen',
-              iconSize: small ? 32 : 52,
-              padding: EdgeInsets.all(small ? 8 : 18),
-              style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: Colors.black),
-              onPressed: onPlayPause,
-              icon: Icon(isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+            if (!small && !isLive) const SizedBox(width: 14),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: small
+                    ? null
+                    : [
+                        BoxShadow(color: Colors.white.withValues(alpha: 0.22), blurRadius: 24),
+                        BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 20),
+                      ],
+              ),
+              child: IconButton.filled(
+                tooltip: isPlaying ? 'Pause' : 'Abspielen',
+                iconSize: small ? 32 : 50,
+                padding: EdgeInsets.all(small ? 8 : 18),
+                style: IconButton.styleFrom(backgroundColor: Colors.white, foregroundColor: AppColors.background),
+                onPressed: onPlayPause,
+                icon: Icon(isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+              ),
             ),
+            if (!small && !isLive) const SizedBox(width: 14),
             if (!isLive)
               IconButton(
                 tooltip: '10 Sekunden vor',
-                iconSize: small ? 26 : 36,
-                padding: EdgeInsets.all(small ? 8 : 16),
+                iconSize: small ? 26 : 34,
+                padding: EdgeInsets.all(small ? 8 : 14),
+                style: small
+                    ? null
+                    : IconButton.styleFrom(
+                        backgroundColor: Colors.black.withValues(alpha: 0.42),
+                        side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+                      ),
                 onPressed: () => onSeek(10),
                 icon: const Icon(Icons.forward_10_rounded),
               ),
@@ -669,43 +694,90 @@ class PlaybackControls extends StatelessWidget {
                   left: inset,
                   right: inset,
                   top: short ? 4 : 18,
-                  child: Row(
-                    children: [
-                      if (onBack != null) ...[
-                        IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back_rounded), onPressed: onBack),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (!short)
-                              Text(
-                                isLive ? 'LIVE TV' : 'DU SCHAUST',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 2,
-                                  color: Colors.white60,
+                  child: wide && !short
+                      ? Glass(
+                          radius: 18,
+                          blur: 22,
+                          tint: const Color(0x9905070C),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                          child: Row(
+                            children: [
+                              if (onBack != null) ...[
+                                IconButton(
+                                  tooltip: 'Zurück',
+                                  icon: const Icon(Icons.arrow_back_rounded),
+                                  onPressed: onBack,
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      isLive ? 'LIVE TV' : 'DU SCHAUST',
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 2,
+                                        color: AppColors.accentGlow,
+                                      ),
+                                    ),
+                                    Text(
+                                      title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: wide ? 22 : 16, fontWeight: FontWeight.w600),
+                              IconButton(
+                                tooltip: isFavorite ? 'Aus meiner Liste entfernen' : 'Zu meiner Liste',
+                                icon: Icon(isFavorite ? Icons.check_rounded : Icons.add_rounded),
+                                onPressed: onFavorite,
+                              ),
+                            ],
+                          ),
+                        )
+                      : Row(
+                          children: [
+                            if (onBack != null) ...[
+                              IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back_rounded), onPressed: onBack),
+                              const SizedBox(width: 12),
+                            ],
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (!short)
+                                    Text(
+                                      isLive ? 'LIVE TV' : 'DU SCHAUST',
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 2,
+                                        color: Colors.white60,
+                                      ),
+                                    ),
+                                  Text(
+                                    title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: wide ? 22 : 16, fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: isFavorite ? 'Aus meiner Liste entfernen' : 'Zu meiner Liste',
+                              icon: Icon(isFavorite ? Icons.check_rounded : Icons.add_rounded),
+                              onPressed: onFavorite,
                             ),
                           ],
                         ),
-                      ),
-                      IconButton(
-                        tooltip: isFavorite ? 'Aus meiner Liste entfernen' : 'Zu meiner Liste',
-                        icon: Icon(isFavorite ? Icons.check_rounded : Icons.add_rounded),
-                        onPressed: onFavorite,
-                      ),
-                    ],
-                  ),
                 ),
                 if (!short && showTransport) Align(alignment: const Alignment(0, -0.12), child: transport()),
                 Positioned(
@@ -986,28 +1058,32 @@ class _ChannelSwitcher extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final queue = ref.watch(playerControllerProvider.select((s) => s.queue));
-    return Material(
-      color: AppColors.surface.withValues(alpha: 0.96),
-      child: SafeArea(
-        left: false,
-        child: Column(
-          children: [
-            ListTile(
-              title: Text(
-                queue.isNotEmpty && queue.first.type != ContentType.live ? 'Wiedergabeliste' : 'Sender',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+    return Glass(
+      blur: 28,
+      tint: const Color(0xDD070A12),
+      child: Material(
+        type: MaterialType.transparency,
+        child: SafeArea(
+          left: false,
+          child: Column(
+            children: [
+              ListTile(
+                title: Text(
+                  queue.isNotEmpty && queue.first.type != ContentType.live ? 'Wiedergabeliste' : 'Sender',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                trailing: IconButton(icon: const Icon(Icons.close), onPressed: onClose),
               ),
-              trailing: IconButton(icon: const Icon(Icons.close), onPressed: onClose),
-            ),
-            const Divider(height: 1),
-            Expanded(
-              child: ListView.builder(
-                itemCount: queue.length,
-                itemExtent: 52,
-                itemBuilder: (context, i) => ChannelTile(channel: queue[i], queue: queue, dense: true),
+              const Divider(height: 1),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: queue.length,
+                  itemExtent: 52,
+                  itemBuilder: (context, i) => ChannelTile(channel: queue[i], queue: queue, dense: true),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

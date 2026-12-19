@@ -20,7 +20,7 @@ class PosterCard extends ConsumerStatefulWidget {
   const PosterCard({super.key, required this.channel, required this.queue, this.width = 140, this.onTap});
 
   static const aspectRatio = 2 / 3;
-  static const radius = 12.0;
+  static const radius = 16.0;
 
   final Channel channel;
   final List<Channel> queue;
@@ -109,7 +109,7 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                   foregroundDecoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(PosterCard.radius),
                     border: Border.all(
-                      color: _focused ? Colors.white : Colors.white.withValues(alpha: _lit ? 0.34 : 0.09),
+                      color: _focused ? Colors.white : Colors.white.withValues(alpha: _lit ? 0.42 : 0.1),
                       width: _focused ? 2.5 : 1,
                     ),
                   ),
@@ -118,10 +118,16 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                     borderRadius: BorderRadius.circular(PosterCard.radius),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: _lit ? 0.65 : 0.25),
-                        blurRadius: _lit ? 28 : 12,
+                        color: Colors.black.withValues(alpha: _lit ? 0.72 : 0.3),
+                        blurRadius: _lit ? 30 : 14,
                         offset: Offset(0, _lit ? 14 : 6),
                       ),
+                      if (_lit)
+                        BoxShadow(
+                          color: AppColors.accent.withValues(alpha: 0.22),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
                     ],
                   ),
                   child: ClipRRect(
@@ -145,58 +151,61 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                               gradient: LinearGradient(
                                 begin: Alignment.center,
                                 end: Alignment.bottomCenter,
-                                colors: [Colors.transparent, Color(0x8007090E)],
+                                colors: [Colors.transparent, Color(0x9905070C)],
                               ),
                             ),
                           ),
                           if (isFavorite)
-                            const Positioned(
+                            Positioned(
                               top: 8,
                               right: 8,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(color: Color(0xD907090E), shape: BoxShape.circle),
-                                child: Padding(
-                                  padding: EdgeInsets.all(5),
-                                  child: Icon(Icons.check_rounded, color: Colors.white, size: 14),
+                              child: Container(
+                                padding: const EdgeInsets.all(5),
+                                decoration: BoxDecoration(
+                                  gradient: AppGradients.accentPill,
+                                  shape: BoxShape.circle,
+                                  boxShadow: [
+                                    BoxShadow(color: AppColors.accent.withValues(alpha: 0.5), blurRadius: 10),
+                                  ],
                                 ),
+                                child: const Icon(Icons.check_rounded, color: Colors.white, size: 13),
                               ),
                             ),
                           if (imdb != null)
                             Positioned(
                               top: 8,
                               left: 8,
-                              child: DecoratedBox(
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: AppColors.gold,
-                                  borderRadius: BorderRadius.circular(5),
-                                  boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 6)],
+                                  color: const Color(0xD905070C),
+                                  borderRadius: BorderRadius.circular(999),
+                                  border: Border.all(color: AppColors.gold.withValues(alpha: 0.55)),
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                                  child: Text(
-                                    'IMDb ${imdb.rating.toStringAsFixed(1)}',
-                                    style: const TextStyle(
-                                      color: Color(0xFF101218),
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 10,
-                                    ),
+                                child: Text(
+                                  '★ ${imdb.rating.toStringAsFixed(1)}',
+                                  style: const TextStyle(
+                                    color: AppColors.gold,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 10.5,
+                                    height: 1.1,
                                   ),
                                 ),
                               ),
                             ),
                           if (seasons != null && seasons.isNotEmpty)
                             Positioned(
-                              left: 6,
-                              right: 6,
-                              bottom: 6,
+                              left: 7,
+                              right: 7,
+                              bottom: 7,
                               child: Align(
                                 alignment: Alignment.bottomLeft,
                                 child: Glass(
-                                  radius: 6,
-                                  blur: 12,
-                                  tint: const Color(0xAA07090E),
-                                  border: false,
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                  radius: 999,
+                                  blur: 14,
+                                  tint: const Color(0xBB05070C),
+                                  border: true,
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   child: Text(
                                     seasonSummary(seasons),
                                     maxLines: 1,
@@ -214,18 +223,22 @@ class _PosterCardState extends ConsumerState<PosterCard> {
                             ),
                           if (_lit)
                             Positioned(
-                              right: 8,
-                              bottom: 8,
-                              child: DecoratedBox(
+                              right: 9,
+                              bottom: 9,
+                              child: Container(
+                                padding: const EdgeInsets.all(7),
                                 decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.94),
+                                  gradient: AppGradients.accentPill,
                                   shape: BoxShape.circle,
-                                  boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 12)],
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.accent.withValues(alpha: 0.6),
+                                      blurRadius: 14,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
                                 ),
-                                child: const Padding(
-                                  padding: EdgeInsets.all(7),
-                                  child: Icon(Icons.play_arrow_rounded, size: 18, color: AppColors.background),
-                                ),
+                                child: const Icon(Icons.play_arrow_rounded, size: 18, color: Colors.white),
                               ),
                             ),
                         ],

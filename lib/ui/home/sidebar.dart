@@ -79,11 +79,16 @@ class _GlassSidebarState extends ConsumerState<GlassSidebar> {
       width: width,
       child: Glass(
         border: false,
-        tint: const Color(0xEB080B12),
-        blur: 28,
+        tint: const Color(0xE8070A12),
+        blur: 32,
         child: DecoratedBox(
           decoration: const BoxDecoration(
-            border: Border(right: BorderSide(color: Color(0x16FFFFFF))),
+            gradient: RadialGradient(
+              center: Alignment(-0.8, -0.95),
+              radius: 1.2,
+              colors: [Color(0x22FF2D55), Color(0x00000000)],
+            ),
+            border: Border(right: BorderSide(color: Color(0x1AFFFFFF))),
           ),
           child: SafeArea(
             right: false,
@@ -326,7 +331,7 @@ class _NavItemState extends State<_NavItem> {
     final icon = Icon(
       widget.icon,
       size: widget.dense ? 19 : 21,
-      color: selected ? AppColors.accent : (lit ? AppColors.textPrimary : AppColors.textSecondary),
+      color: selected ? Colors.white : (lit ? AppColors.textPrimary : AppColors.textSecondary),
     );
     return TvFocus(
       autofocus: widget.autofocus,
@@ -339,29 +344,50 @@ class _NavItemState extends State<_NavItem> {
         child: GestureDetector(
           onTap: widget.onTap,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
             // Eingeklappt 48 px breit und in der 72-px-Leiste mittig (12 + 48 + 12).
             width: collapsed ? 48 : null,
             margin: EdgeInsets.only(left: collapsed ? 12 : 14, right: collapsed ? 0 : 14, top: 3, bottom: 3),
             padding: EdgeInsets.symmetric(
-              horizontal: collapsed ? 0 : 12,
+              horizontal: collapsed ? 0 : 13,
               vertical: widget.dense ? 9 : (widget.compact ? 10 : 12),
             ),
             decoration: BoxDecoration(
+              gradient: selected
+                  ? LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        AppColors.accent.withValues(alpha: collapsed ? 0.95 : 0.28),
+                        AppColors.accentGlow.withValues(alpha: collapsed ? 0.85 : 0.12),
+                      ],
+                    )
+                  : null,
               color: selected
-                  ? AppColors.accent.withValues(alpha: 0.11)
+                  ? null
                   : lit
-                  ? Colors.white.withValues(alpha: 0.06)
+                  ? Colors.white.withValues(alpha: 0.08)
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: _focused
                     ? Colors.white
                     : selected
-                    ? AppColors.accent.withValues(alpha: 0.15)
+                    ? AppColors.accentGlow.withValues(alpha: collapsed ? 0.55 : 0.35)
+                    : lit
+                    ? Colors.white.withValues(alpha: 0.1)
                     : Colors.transparent,
-                width: 2,
+                width: _focused ? 2 : 1,
               ),
+              boxShadow: [
+                if (selected)
+                  BoxShadow(
+                    color: AppColors.accent.withValues(alpha: collapsed ? 0.45 : 0.22),
+                    blurRadius: collapsed ? 18 : 20,
+                    offset: const Offset(0, 4),
+                  ),
+              ],
             ),
             child: Row(
               mainAxisAlignment: collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
@@ -379,15 +405,20 @@ class _NavItemState extends State<_NavItem> {
                       style: TextStyle(
                         fontSize: widget.dense ? 13 : 14.5,
                         fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                        letterSpacing: -0.1,
                         color: selected || lit ? AppColors.textPrimary : AppColors.textSecondary,
                       ),
                     ),
                   ),
                   if (selected && !widget.dense)
                     Container(
-                      width: 3,
-                      height: 16,
-                      decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(2)),
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: AppColors.accentGlow,
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: AppColors.accent.withValues(alpha: 0.8), blurRadius: 8)],
+                      ),
                     ),
                 ],
               ],

@@ -7,9 +7,11 @@ import '../../models/content_type.dart';
 import '../../player/player_controller.dart';
 import '../../providers/app_providers.dart';
 import '../browse/browse_view.dart';
+import '../theme.dart';
 import 'continue_watching.dart';
 import '../widgets/channel_views.dart';
 import '../widgets/common.dart';
+import '../widgets/glass.dart';
 
 /// Startseite: Kino-Banner aus Filmen und Serien, darunter „Meine Liste“,
 /// Live TV und die aktuellsten Kategorien.
@@ -30,7 +32,7 @@ class HomeView extends ConsumerWidget {
     final newMovies = ref.watch(newMoviesProvider);
     final recommendations = ref.watch(recommendationsProvider);
     final hPad = compact ? 16.0 : 40.0;
-    final posterWidth = compact ? 112.0 : 158.0;
+    final posterWidth = compact ? 114.0 : 162.0;
 
     if (movies.isLoading && series.isLoading && live.isEmpty) return const AsyncStateView.loading();
 
@@ -65,104 +67,107 @@ class HomeView extends ConsumerWidget {
       );
     }
 
-    return CustomScrollView(
-      slivers: [
-        if (hero.isNotEmpty)
-          SliverToBoxAdapter(
-            child: HeroCarousel(items: hero, compact: compact, leftInset: leftInset, horizontalPadding: hPad),
-          )
-        else
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-        SliverList.list(
-          children: [
-            // Ganz oben wie bei Streamingdiensten: dort weitermachen, wo man aufgehört hat.
-            ContinueWatchingRow(horizontalPadding: hPad, leftInset: leftInset, compact: compact),
-            if (recommendations.channels.isNotEmpty) ...[
-              CategoryRow(
-                title: 'Für dich empfohlen',
-                channels: recommendations.channels,
-                horizontalPadding: hPad,
-                leftInset: leftInset,
-                posterWidth: posterWidth,
-              ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(leftInset + hPad, 0, hPad, 24),
-                child: Text(recommendations.explanation, style: Theme.of(context).textTheme.bodySmall),
-              ),
-            ],
-            if (mostWatched.isNotEmpty)
-              _LiveRow(
-                title: 'Deine meistgesehenen Sender',
-                channels: mostWatched,
-                horizontalPadding: hPad,
-                leftInset: leftInset,
-                cardWidth: compact ? 168 : 220,
-              ),
-            if (newMovies.isNotEmpty)
-              CategoryRow(
-                title: 'Neu in deiner Liste',
-                channels: newMovies,
-                horizontalPadding: hPad,
-                leftInset: leftInset,
-                posterWidth: posterWidth,
-              ),
-            if (favoriteVod.isNotEmpty)
-              CategoryRow(
-                title: 'Meine Liste',
-                channels: favoriteVod,
-                horizontalPadding: hPad,
-                leftInset: leftInset,
-                posterWidth: posterWidth,
-              ),
-            if (liveRow.isNotEmpty)
-              _LiveRow(
-                title: favoriteLive.isNotEmpty ? 'Meine Sender' : 'Live TV',
-                channels: liveRow,
-                horizontalPadding: hPad,
-                leftInset: leftInset,
-                cardWidth: compact ? 168 : 220,
-              ),
-            if (imdbRows.isNotEmpty) ...[
-              CategoryRow(
-                title: 'Beste Filme aller Zeiten · IMDb',
-                channels: imdbRows.take(20).map((row) => row.$1).toList(),
-                horizontalPadding: hPad,
-                leftInset: leftInset,
-                posterWidth: posterWidth,
-              ),
-              if (imdbRows.any((row) => row.$2.genres.contains('Crime')))
+    return DecoratedBox(
+      decoration: const BoxDecoration(gradient: AppGradients.cinemaCanvas),
+      child: CustomScrollView(
+        slivers: [
+          if (hero.isNotEmpty)
+            SliverToBoxAdapter(
+              child: HeroCarousel(items: hero, compact: compact, leftInset: leftInset, horizontalPadding: hPad),
+            )
+          else
+            const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          SliverList.list(
+            children: [
+              // Ganz oben wie bei Streamingdiensten: dort weitermachen, wo man aufgehört hat.
+              ContinueWatchingRow(horizontalPadding: hPad, leftInset: leftInset, compact: compact),
+              if (recommendations.channels.isNotEmpty) ...[
                 CategoryRow(
-                  title: 'Beste Krimis aller Zeiten · IMDb',
-                  channels: imdbRows
-                      .where((row) => row.$2.genres.contains('Crime'))
-                      .take(20)
-                      .map((row) => row.$1)
-                      .toList(),
+                  title: 'Für dich empfohlen',
+                  channels: recommendations.channels,
                   horizontalPadding: hPad,
                   leftInset: leftInset,
                   posterWidth: posterWidth,
                 ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(leftInset + hPad, 0, hPad, 24),
+                  child: Text(recommendations.explanation, style: Theme.of(context).textTheme.bodySmall),
+                ),
+              ],
+              if (mostWatched.isNotEmpty)
+                _LiveRow(
+                  title: 'Deine meistgesehenen Sender',
+                  channels: mostWatched,
+                  horizontalPadding: hPad,
+                  leftInset: leftInset,
+                  cardWidth: compact ? 168 : 226,
+                ),
+              if (newMovies.isNotEmpty)
+                CategoryRow(
+                  title: 'Neu in deiner Liste',
+                  channels: newMovies,
+                  horizontalPadding: hPad,
+                  leftInset: leftInset,
+                  posterWidth: posterWidth,
+                ),
+              if (favoriteVod.isNotEmpty)
+                CategoryRow(
+                  title: 'Meine Liste',
+                  channels: favoriteVod,
+                  horizontalPadding: hPad,
+                  leftInset: leftInset,
+                  posterWidth: posterWidth,
+                ),
+              if (liveRow.isNotEmpty)
+                _LiveRow(
+                  title: favoriteLive.isNotEmpty ? 'Meine Sender' : 'Live TV',
+                  channels: liveRow,
+                  horizontalPadding: hPad,
+                  leftInset: leftInset,
+                  cardWidth: compact ? 168 : 226,
+                ),
+              if (imdbRows.isNotEmpty) ...[
+                CategoryRow(
+                  title: 'Beste Filme aller Zeiten · IMDb',
+                  channels: imdbRows.take(20).map((row) => row.$1).toList(),
+                  horizontalPadding: hPad,
+                  leftInset: leftInset,
+                  posterWidth: posterWidth,
+                ),
+                if (imdbRows.any((row) => row.$2.genres.contains('Crime')))
+                  CategoryRow(
+                    title: 'Beste Krimis aller Zeiten · IMDb',
+                    channels: imdbRows
+                        .where((row) => row.$2.genres.contains('Crime'))
+                        .take(20)
+                        .map((row) => row.$1)
+                        .toList(),
+                    horizontalPadding: hPad,
+                    leftInset: leftInset,
+                    posterWidth: posterWidth,
+                  ),
+              ],
+              for (final (category, channels) in movieRows.take(3))
+                CategoryRow(
+                  category: category,
+                  channels: channels,
+                  horizontalPadding: hPad,
+                  leftInset: leftInset,
+                  posterWidth: posterWidth,
+                ),
+              for (final (category, channels) in seriesRows.take(3))
+                CategoryRow(
+                  category: category,
+                  channels: channels,
+                  horizontalPadding: hPad,
+                  leftInset: leftInset,
+                  posterWidth: posterWidth,
+                ),
+              const SizedBox(height: 48),
             ],
-            for (final (category, channels) in movieRows.take(3))
-              CategoryRow(
-                category: category,
-                channels: channels,
-                horizontalPadding: hPad,
-                leftInset: leftInset,
-                posterWidth: posterWidth,
-              ),
-            for (final (category, channels) in seriesRows.take(3))
-              CategoryRow(
-                category: category,
-                channels: channels,
-                horizontalPadding: hPad,
-                leftInset: leftInset,
-                posterWidth: posterWidth,
-              ),
-            const SizedBox(height: 40),
-          ],
-        ),
-      ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -204,33 +209,25 @@ class _LiveRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final left = leftInset + horizontalPadding;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 22),
+      padding: const EdgeInsets.only(bottom: 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(left, 0, horizontalPadding - 8, 2),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => ref.read(sectionProvider.notifier).select(AppSection.live),
-                  child: const Text('Alle Sender  ›'),
-                ),
-              ],
-            ),
+          SectionHeader(
+            title: title,
+            padding: EdgeInsets.fromLTRB(left, 0, horizontalPadding - 8, 8),
+            count: channels.length,
+            actionLabel: 'Alle Sender',
+            onAction: () => ref.read(sectionProvider.notifier).select(AppSection.live),
           ),
-          SizedBox(
-            height: cardWidth * 9 / 16 + 48,
-            child: ListView.separated(
+          HoverScrollRow(
+            height: cardWidth * 9 / 16 + 52,
+            leftInset: leftInset,
+            builder: (context, controller) => ListView.separated(
+              controller: controller,
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
-              padding: EdgeInsets.only(left: left, right: horizontalPadding, top: 8, bottom: 4),
+              padding: EdgeInsets.only(left: left, right: horizontalPadding, top: 8, bottom: 6),
               itemCount: channels.length,
               separatorBuilder: (_, _) => const SizedBox(width: 14),
               itemBuilder: (context, i) => LiveCard(

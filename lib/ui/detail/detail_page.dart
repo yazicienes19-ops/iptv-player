@@ -652,7 +652,7 @@ class _PillButtonState extends State<_PillButton> {
   Widget build(BuildContext context) {
     final enabled = widget.onPressed != null;
     final lit = enabled && (_hovered || _focused);
-    final base = widget.primary ? 0.16 : 0.08;
+    final isPrimary = widget.primary && enabled;
     return TvFocus(
       autofocus: widget.autofocus,
       onActivate: widget.onPressed,
@@ -668,38 +668,69 @@ class _PillButtonState extends State<_PillButton> {
           onExit: (_) => setState(() => _hovered = false),
           child: GestureDetector(
             onTap: widget.onPressed,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              height: 42,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: lit ? base + 0.10 : base),
-                borderRadius: BorderRadius.circular(21),
-                border: Border.all(
-                  color: _focused ? Colors.white : Colors.white.withValues(alpha: 0.10),
-                  width: _focused ? 2 : 1,
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (widget.icon != null) ...[
-                    Icon(widget.icon, size: 20, color: enabled ? Colors.white : AppColors.textSecondary),
-                    const SizedBox(width: 6),
+            child: AnimatedScale(
+              scale: lit ? 1.025 : 1,
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                height: 44,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                decoration: BoxDecoration(
+                  color: isPrimary
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: lit ? 0.18 : 0.09),
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(
+                    color: _focused
+                        ? AppColors.accent
+                        : isPrimary
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: lit ? 0.28 : 0.14),
+                    width: _focused ? 2 : 1,
+                  ),
+                  boxShadow: [
+                    if (isPrimary)
+                      BoxShadow(
+                        color: Colors.white.withValues(alpha: lit ? 0.24 : 0.1),
+                        blurRadius: lit ? 22 : 14,
+                        offset: const Offset(0, 5),
+                      ),
                   ],
-                  Flexible(
-                    child: Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14,
-                        color: enabled ? Colors.white : AppColors.textSecondary,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (widget.icon != null) ...[
+                      Icon(
+                        widget.icon,
+                        size: 20,
+                        color: isPrimary
+                            ? AppColors.background
+                            : enabled
+                            ? Colors.white
+                            : AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        widget.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: isPrimary ? FontWeight.w800 : FontWeight.w600,
+                          fontSize: 14,
+                          color: isPrimary
+                              ? AppColors.background
+                              : enabled
+                              ? Colors.white
+                              : AppColors.textSecondary,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -752,23 +783,33 @@ class _RoundButtonState extends State<_RoundButton> {
             child: GestureDetector(
               onTap: widget.onPressed,
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 150),
+                duration: const Duration(milliseconds: 160),
                 width: widget.size,
                 height: widget.size,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: widget.active
-                      ? Colors.white.withValues(alpha: 0.28)
+                      ? (widget.icon == Icons.favorite_rounded
+                            ? AppColors.accent.withValues(alpha: 0.22)
+                            : Colors.white.withValues(alpha: 0.24))
                       : Colors.white.withValues(alpha: lit ? 0.18 : 0.08),
                   border: Border.all(
-                    color: _focused ? Colors.white : Colors.white.withValues(alpha: 0.10),
+                    color: _focused
+                        ? Colors.white
+                        : widget.active && widget.icon == Icons.favorite_rounded
+                        ? AppColors.accent.withValues(alpha: 0.55)
+                        : Colors.white.withValues(alpha: lit ? 0.26 : 0.13),
                     width: _focused ? 2 : 1,
                   ),
+                  boxShadow: [
+                    if (widget.active && widget.icon == Icons.favorite_rounded)
+                      BoxShadow(color: AppColors.accent.withValues(alpha: 0.3), blurRadius: 14),
+                  ],
                 ),
                 child: Icon(
                   widget.icon,
                   size: widget.size * 0.48,
-                  color: widget.active && widget.icon == Icons.favorite_rounded ? AppColors.accent : Colors.white,
+                  color: widget.active && widget.icon == Icons.favorite_rounded ? AppColors.accentGlow : Colors.white,
                 ),
               ),
             ),
@@ -929,24 +970,39 @@ class _RatingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _RatingLogo(item.source),
-            // Schriftzug-Logos sprechen für sich; Symbole bekommen ihren Namen dazu.
-            if (item.source == _RatingSource.provider || item.source == _RatingSource.votes) ...[
-              const SizedBox(width: 6),
-              Text(item.source.label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+      decoration: BoxDecoration(
+        gradient: AppGradients.cardGlass,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _RatingLogo(item.source),
+              // Schriftzug-Logos sprechen für sich; Symbole bekommen ihren Namen dazu.
+              if (item.source == _RatingSource.provider || item.source == _RatingSource.votes) ...[
+                const SizedBox(width: 6),
+                Text(item.source.label, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+              ],
             ],
-          ],
-        ),
-        const SizedBox(height: 4),
-        Text(item.value, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-      ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            item.value,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1039,22 +1095,37 @@ class _EpisodeCardState extends State<_EpisodeCard> {
         child: GestureDetector(
           onTap: widget.onPlay,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            width: compact ? 300 : 470,
-            padding: const EdgeInsets.all(10),
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            width: compact ? 300 : 476,
+            padding: const EdgeInsets.all(11),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: _lit ? 0.10 : 0.04),
-              borderRadius: BorderRadius.circular(14),
+              gradient: _lit
+                  ? const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF1A2133), Color(0xFF111624)],
+                    )
+                  : AppGradients.cardGlass,
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: _focused ? Colors.white : Colors.white.withValues(alpha: 0.06),
+                color: _focused ? Colors.white : Colors.white.withValues(alpha: _lit ? 0.24 : 0.08),
                 width: _focused ? 2 : 1,
               ),
+              boxShadow: [
+                if (_lit)
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    blurRadius: 20,
+                    offset: const Offset(0, 8),
+                  ),
+              ],
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: BorderRadius.circular(11),
                   child: SizedBox(
                     width: thumbWidth,
                     height: double.infinity,
@@ -1064,31 +1135,39 @@ class _EpisodeCardState extends State<_EpisodeCard> {
                         MediaImage(url: episode.channel.logo, cacheWidth: (thumbWidth * 2).round()),
                         if (widget.progress != null)
                           Positioned(
-                            left: 0,
-                            right: 0,
-                            bottom: 0,
+                            left: 6,
+                            right: 6,
+                            bottom: 6,
                             child: ResumeBar(fraction: widget.progress!.fraction, height: 4),
                           ),
                         if (widget.progress?.done == true)
-                          const Positioned(
+                          Positioned(
                             top: 6,
                             right: 6,
-                            child: Icon(
-                              Icons.check_circle_rounded,
-                              size: 20,
-                              color: Colors.white,
-                              shadows: [Shadow(blurRadius: 6)],
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: const BoxDecoration(
+                                gradient: AppGradients.accentPill,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.check_rounded, size: 13, color: Colors.white),
                             ),
                           ),
                         Center(
                           child: AnimatedOpacity(
                             opacity: _lit ? 1 : 0,
-                            duration: const Duration(milliseconds: 150),
-                            child: const Icon(
-                              Icons.play_circle_fill_rounded,
-                              size: 40,
-                              color: Colors.white,
-                              shadows: [Shadow(blurRadius: 10)],
+                            duration: const Duration(milliseconds: 160),
+                            child: Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                gradient: AppGradients.accentPill,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(color: AppColors.accent.withValues(alpha: 0.55), blurRadius: 16),
+                                ],
+                              ),
+                              child: const Icon(Icons.play_arrow_rounded, size: 26, color: Colors.white),
                             ),
                           ),
                         ),

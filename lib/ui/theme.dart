@@ -1,23 +1,45 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
-  static const background = Color(0xFF07090E);
-  static const surface = Color(0xFF10141D);
-  static const surfaceHigh = Color(0xFF181F2C);
-  static const surfaceElevated = Color(0xFF20293A);
-  static const border = Color(0xFF232B3A);
-  static const accent = Color(0xFFFF375F);
-  static const accentGlow = Color(0xFFFF5C7C);
+  static const background = Color(0xFF05070C);
+  static const surface = Color(0xFF0E131E);
+  static const surfaceHigh = Color(0xFF161D2C);
+  static const surfaceElevated = Color(0xFF1F283B);
+  static const border = Color(0xFF232C3F);
+  static const accent = Color(0xFFFF2D55);
+  static const accentGlow = Color(0xFFFF6482);
+  static const indigoGlow = Color(0xFF3B5BDB);
   static const gold = Color(0xFFF5C451);
   static const textPrimary = Color(0xFFF8FAFC);
-  static const textSecondary = Color(0xFF94A0B8);
+  static const textSecondary = Color(0xFF98A4BC);
   static const live = Color(0xFFFF3B30);
 
   /// Dunkler Grund für Senderlogos (mit feinem Rand, damit auch dunkle Logos Kontur haben).
-  static const logoSurface = Color(0xFF161B26);
+  static const logoSurface = Color(0xFF131926);
 
   /// Heller Grund für dunkle Logos, die auf [logoSurface] verschwinden würden.
-  static const logoLight = Color(0xFFEDF0F5);
+  static const logoLight = Color(0xFFEDF1F7);
+}
+
+abstract final class AppGradients {
+  static const accentPill = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [AppColors.accentGlow, AppColors.accent],
+  );
+
+  static const cinemaCanvas = RadialGradient(
+    center: Alignment(-0.75, -1.05),
+    radius: 1.55,
+    colors: [Color(0xFF1B1020), Color(0xFF0A0F1C), AppColors.background],
+    stops: [0.0, 0.42, 1.0],
+  );
+
+  static const cardGlass = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF1A2233), Color(0xFF0E131F)],
+  );
 }
 
 ThemeData buildAppTheme() {

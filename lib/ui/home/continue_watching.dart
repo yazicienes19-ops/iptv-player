@@ -8,6 +8,7 @@ import '../../services/personal_library.dart';
 import '../detail/detail_page.dart';
 import '../theme.dart';
 import '../widgets/channel_views.dart';
+import '../widgets/glass.dart';
 import '../widgets/media_image.dart';
 import '../widgets/tv_focus.dart';
 
@@ -25,29 +26,28 @@ class ContinueWatchingRow extends ConsumerWidget {
     final items = ref.watch(continueWatchingProvider);
     if (items.isEmpty) return const SizedBox.shrink();
     final left = leftInset + horizontalPadding;
-    final width = compact ? 250.0 : 320.0;
+    final width = compact ? 250.0 : 340.0;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 28),
+      padding: const EdgeInsets.only(bottom: 30),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(left, 0, horizontalPadding, 2),
-            child: Text(
-              'Weiterschauen',
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontSize: 20, fontWeight: FontWeight.w700, letterSpacing: -0.4),
-            ),
+          SectionHeader(
+            title: 'Weiterschauen',
+            padding: EdgeInsets.fromLTRB(left, 0, horizontalPadding, 8),
+            count: items.length,
           ),
-          SizedBox(
-            height: width * 9 / 16 + 70,
-            child: ListView.separated(
+          HoverScrollRow(
+            height: width * 9 / 16 + 72,
+            leftInset: leftInset,
+            builder: (context, controller) => ListView.separated(
+              controller: controller,
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
-              padding: EdgeInsets.only(left: left, right: horizontalPadding, top: 8, bottom: 4),
+              padding: EdgeInsets.only(left: left, right: horizontalPadding, top: 8, bottom: 6),
               itemCount: items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 16),
+              separatorBuilder: (_, _) => const SizedBox(width: 18),
               itemBuilder: (context, i) => ContinueCard(item: items[i], width: width),
             ),
           ),
@@ -158,21 +158,27 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: _focused ? Colors.white : Colors.white.withValues(alpha: lit ? 0.28 : 0.08),
+                        color: _focused ? Colors.white : Colors.white.withValues(alpha: lit ? 0.36 : 0.1),
                         width: _focused ? 2 : 1,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withValues(alpha: lit ? 0.6 : 0.28),
-                          blurRadius: lit ? 24 : 12,
-                          offset: Offset(0, lit ? 10 : 6),
+                          color: Colors.black.withValues(alpha: lit ? 0.68 : 0.32),
+                          blurRadius: lit ? 28 : 14,
+                          offset: Offset(0, lit ? 12 : 6),
                         ),
+                        if (lit)
+                          BoxShadow(
+                            color: AppColors.accent.withValues(alpha: 0.2),
+                            blurRadius: 22,
+                            offset: const Offset(0, 8),
+                          ),
                       ],
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(13),
+                      borderRadius: BorderRadius.circular(15),
                       child: AspectRatio(
                         aspectRatio: 16 / 9,
                         child: Stack(
@@ -197,34 +203,42 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                                 gradient: LinearGradient(
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
-                                  colors: [Colors.transparent, Color(0xCC07090E)],
-                                  stops: [0.45, 1],
+                                  colors: [Colors.transparent, Color(0xD905070C)],
+                                  stops: [0.42, 1],
                                 ),
                               ),
                             ),
                             Positioned(
                               left: 12,
-                              bottom: 14,
-                              child: Container(
-                                width: 38,
-                                height: 38,
+                              bottom: 18,
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                width: 42,
+                                height: 42,
                                 decoration: BoxDecoration(
-                                  color: lit ? Colors.white : Colors.black.withValues(alpha: 0.6),
+                                  gradient: lit ? AppGradients.accentPill : null,
+                                  color: lit ? null : const Color(0xB305070C),
                                   shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white.withValues(alpha: lit ? 0 : 0.28)),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: lit ? 0.45 : 0.26),
+                                  ),
+                                  boxShadow: [
+                                    if (lit)
+                                      BoxShadow(
+                                        color: AppColors.accent.withValues(alpha: 0.55),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                  ],
                                 ),
                                 alignment: Alignment.center,
                                 child: _starting
                                     ? const SizedBox(
                                         width: 18,
                                         height: 18,
-                                        child: CircularProgressIndicator(strokeWidth: 2.2, color: AppColors.accent),
+                                        child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
                                       )
-                                    : Icon(
-                                        Icons.play_arrow_rounded,
-                                        size: 24,
-                                        color: lit ? AppColors.background : Colors.white,
-                                      ),
+                                    : const Icon(Icons.play_arrow_rounded, size: 25, color: Colors.white),
                               ),
                             ),
                             Positioned(
@@ -236,8 +250,9 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                                 child: IconButton.filled(
                                   tooltip: 'Details',
                                   style: IconButton.styleFrom(
-                                    backgroundColor: const Color(0xBB07090E),
+                                    backgroundColor: const Color(0xCC05070C),
                                     foregroundColor: Colors.white,
+                                    side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
                                     minimumSize: const Size(32, 32),
                                     padding: EdgeInsets.zero,
                                   ),
@@ -248,14 +263,17 @@ class _ContinueCardState extends ConsumerState<ContinueCard> {
                               ),
                             ),
                             Positioned(
-                              left: 0,
-                              right: 0,
-                              bottom: 0,
-                              child: LinearProgressIndicator(
-                                value: point?.fraction ?? 0,
-                                minHeight: 3.5,
-                                backgroundColor: const Color(0x44FFFFFF),
-                                valueColor: const AlwaysStoppedAnimation(AppColors.accent),
+                              left: 12,
+                              right: 12,
+                              bottom: 8,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: point?.fraction ?? 0,
+                                  minHeight: 4,
+                                  backgroundColor: const Color(0x40FFFFFF),
+                                  valueColor: const AlwaysStoppedAnimation(AppColors.accent),
+                                ),
                               ),
                             ),
                           ],

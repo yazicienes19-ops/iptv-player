@@ -14,6 +14,7 @@ import '../../providers/app_providers.dart';
 import '../theme.dart';
 import '../widgets/channel_views.dart';
 import '../widgets/common.dart';
+import '../widgets/glass.dart';
 import '../widgets/logo_image.dart';
 import '../widgets/now_playing_panel.dart';
 import '../widgets/tv_focus.dart';
@@ -86,14 +87,7 @@ class LiveWorkspace extends ConsumerWidget {
     );
 
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: RadialGradient(
-          center: Alignment(-0.7, -1.1),
-          radius: 1.5,
-          colors: [Color(0xFF1A1018), Color(0xFF0B0E16), AppColors.background],
-          stops: [0.0, 0.45, 1.0],
-        ),
-      ),
+      decoration: const BoxDecoration(gradient: AppGradients.cinemaCanvas),
       child: SafeArea(
         left: false,
         child: playing == null
@@ -238,7 +232,7 @@ class _ClockHeaderState extends State<_ClockHeader> {
     final now = DateTime.now();
     final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(LiveWorkspace.padding, 28, LiveWorkspace.padding, 24),
+      padding: const EdgeInsets.fromLTRB(LiveWorkspace.padding, 30, LiveWorkspace.padding, 24),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -246,31 +240,64 @@ class _ClockHeaderState extends State<_ClockHeader> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${_weekdays[now.weekday - 1]}, ${now.day}. ${_months[now.month - 1]}'.toUpperCase(),
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    letterSpacing: 2,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.textSecondary,
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.accent.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: AppColors.accentGlow,
+                          shape: BoxShape.circle,
+                          boxShadow: [BoxShadow(color: AppColors.accent.withValues(alpha: 0.9), blurRadius: 8)],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${_weekdays[now.weekday - 1]}, ${now.day}. ${_months[now.month - 1]}'.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          letterSpacing: 1.8,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.accentGlow,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 10),
                 Text(
                   'Live TV',
-                  style: Theme.of(context).textTheme.displaySmall
-                      ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1),
+                  style: Theme.of(context).textTheme.displaySmall?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1.4,
+                    fontSize: 40,
+                  ),
                 ),
               ],
             ),
           ),
-          Text(
-            time,
-            style: const TextStyle(
-              fontSize: 44,
-              fontWeight: FontWeight.w200,
-              letterSpacing: -1,
-              fontFeatures: [FontFeature.tabularFigures()],
+          Glass(
+            radius: 18,
+            blur: 20,
+            tint: const Color(0x880C101C),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            child: Text(
+              time,
+              style: const TextStyle(
+                fontSize: 38,
+                fontWeight: FontWeight.w200,
+                letterSpacing: -1,
+                height: 1.05,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -293,7 +320,10 @@ class _Toolbar extends ConsumerWidget {
         : ref.watch(categoryCountsProvider(ContentType.live))[category?.id] ?? 0;
 
     return Container(
-      color: AppColors.background.withValues(alpha: 0.94),
+      decoration: BoxDecoration(
+        color: AppColors.background.withValues(alpha: 0.9),
+        border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
+      ),
       padding: const EdgeInsets.fromLTRB(LiveWorkspace.padding, 10, LiveWorkspace.padding - 8, 10),
       child: Row(
         children: [
@@ -415,9 +445,22 @@ class _SectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 18, color: AppColors.accent),
-        const SizedBox(width: 8),
-        Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        Container(
+          width: 3.5,
+          height: 18,
+          decoration: BoxDecoration(gradient: AppGradients.accentPill, borderRadius: BorderRadius.circular(4)),
+        ),
+        const SizedBox(width: 10),
+        Icon(icon, size: 17, color: AppColors.accentGlow),
+        const SizedBox(width: 7),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            fontSize: 19,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.4,
+          ),
+        ),
       ],
     );
   }
@@ -438,9 +481,9 @@ class _GroupHeader extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 3,
+            width: 3.5,
             height: 16,
-            decoration: BoxDecoration(color: AppColors.accent, borderRadius: BorderRadius.circular(2)),
+            decoration: BoxDecoration(gradient: AppGradients.accentPill, borderRadius: BorderRadius.circular(3)),
           ),
           const SizedBox(width: 10),
           if (name.country != null) ...[CountryTag(code: name.country!), const SizedBox(width: 8)],
@@ -452,7 +495,14 @@ class _GroupHeader extends StatelessWidget {
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 1.4),
             ),
           ),
-          Text('$count', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Text('$count', style: const TextStyle(fontSize: 11, color: AppColors.textSecondary, fontWeight: FontWeight.w700)),
+          ),
         ],
       ),
     );
@@ -507,26 +557,27 @@ class _ChannelGridTileState extends ConsumerState<ChannelGridTile> {
               children: [
                 Expanded(
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
                     width: double.infinity,
                     decoration: BoxDecoration(
-                      color: AppColors.logoSurface,
-                      borderRadius: BorderRadius.circular(16),
+                      gradient: AppGradients.cardGlass,
+                      borderRadius: BorderRadius.circular(18),
                       border: Border.all(
                         color: isPlaying
-                            ? AppColors.accent
+                            ? AppColors.accentGlow
                             : _focused
                             ? Colors.white
-                            : Colors.white.withValues(alpha: lit ? 0.2 : 0.08),
+                            : Colors.white.withValues(alpha: lit ? 0.3 : 0.09),
                         width: isPlaying || _focused ? 2 : 1,
                       ),
                       boxShadow: [
-                        if (isPlaying) BoxShadow(color: AppColors.accent.withValues(alpha: 0.45), blurRadius: 18),
-                        if (lit) const BoxShadow(color: Color(0x88000000), blurRadius: 16, offset: Offset(0, 8)),
+                        if (isPlaying) BoxShadow(color: AppColors.accent.withValues(alpha: 0.45), blurRadius: 22),
+                        if (lit) const BoxShadow(color: Color(0x99000000), blurRadius: 20, offset: Offset(0, 10)),
                       ],
                     ),
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(17),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
@@ -542,21 +593,24 @@ class _ChannelGridTileState extends ConsumerState<ChannelGridTile> {
                             const Positioned(
                               top: 7,
                               left: 8,
-                              child: Icon(Icons.star_rounded, size: 16, color: Colors.amber),
+                              child: Icon(Icons.star_rounded, size: 16, color: AppColors.gold),
                             ),
                           if (isPlaying)
                             Positioned(
                               left: 8,
                               bottom: 8,
                               child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                                 decoration: BoxDecoration(
-                                  color: AppColors.live,
-                                  borderRadius: BorderRadius.circular(4),
+                                  gradient: AppGradients.accentPill,
+                                  borderRadius: BorderRadius.circular(999),
+                                  boxShadow: [
+                                    BoxShadow(color: AppColors.accent.withValues(alpha: 0.55), blurRadius: 10),
+                                  ],
                                 ),
                                 child: const Text(
                                   'LIVE',
-                                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.5),
+                                  style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, letterSpacing: 0.6),
                                 ),
                               ),
                             ),
@@ -634,23 +688,26 @@ class _ResumeCardState extends State<_ResumeCard> {
             scale: lit ? 1.03 : 1,
             duration: const Duration(milliseconds: 160),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              width: 250,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              width: 256,
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withValues(alpha: lit ? 0.12 : 0.07),
-                    Colors.white.withValues(alpha: 0.02),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(16),
+                gradient: lit
+                    ? const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF1B2336), Color(0xFF101625)],
+                      )
+                    : AppGradients.cardGlass,
+                borderRadius: BorderRadius.circular(18),
                 border: Border.all(
-                  color: _focused ? Colors.white : Colors.white.withValues(alpha: 0.08),
+                  color: _focused ? Colors.white : Colors.white.withValues(alpha: lit ? 0.26 : 0.1),
                   width: _focused ? 2 : 1,
                 ),
+                boxShadow: [
+                  if (lit) const BoxShadow(color: Color(0x77000000), blurRadius: 18, offset: Offset(0, 8)),
+                ],
               ),
               child: Row(
                 children: [
