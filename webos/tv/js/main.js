@@ -2,6 +2,16 @@
 'use strict';
 
 (function (App) {
+  // Fernseher (LG webOS, Tizen, Android TV etc.) behalten große 10-Fuß-Schrift auch bei 1280px-Viewport.
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  const isTv = !!(
+    (typeof window !== 'undefined' && (window.webOSSystem || window.PalmSystem)) ||
+    /web0s|webos|smart-?tv|netcast|tizen|crkey|aft[a-z]|googletv/i.test(ua)
+  );
+  if (isTv && typeof document !== 'undefined' && document.documentElement && document.documentElement.classList) {
+    document.documentElement.classList.add('is-tv');
+  }
+
   App.startWith = function (provider) {
     App.provider = provider;
     if (App.resetTmdbIndex) App.resetTmdbIndex();

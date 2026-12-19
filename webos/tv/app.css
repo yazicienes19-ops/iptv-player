@@ -1,18 +1,18 @@
-/* IpFlix TV: ausgelegt auf 1920 px Breite (1rem ≈ 19,6 px, vom Sofa lesbar), Chrome 53 (kein CSS-Grid, kein gap). */
+/* IpFlix TV: ausgelegt auf 10-Fuß-Sofa-Abstand (1rem = 100vw / 80 ≈ 24 px auf 1080p-TV), Chrome 53 (kein CSS-Grid, kein gap). */
 
 :root {
-  --bg: #090b10;
-  --surface: #141820;
-  --surface-high: #202631;
-  --border: #2b3341;
-  --accent: #f04b56;
-  --text: #f5f6f8;
-  --muted: #a7afbd;
-  --logo: #1e222d;
+  --bg: #05070c;
+  --surface: #0e131e;
+  --surface-high: #192133;
+  --border: #263147;
+  --accent: #ff2d55;
+  --text: #f6f8fc;
+  --muted: #b0b9ca;
+  --logo: #161d2b;
 }
 
 html {
-  font-size: calc(100vw / 98);
+  font-size: calc(100vw / 80);
 }
 
 html,
@@ -208,12 +208,12 @@ img {
 }
 
 .login-box {
-  width: 44rem;
+  width: 38rem;
 }
 
 .phone-setup {
-  width: 30rem;
-  margin-right: 6rem;
+  width: 24rem;
+  margin-right: 4.5rem;
   text-align: center;
 }
 
@@ -222,36 +222,36 @@ img {
 }
 
 .phone-title {
-  font-size: 1.9rem;
+  font-size: 1.85rem;
   font-weight: 800;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
 }
 
 .qr {
   display: inline-block;
   background: #fff;
   border-radius: 1rem;
-  padding: 0.75rem;
+  padding: 0.7rem;
   line-height: 0;
 }
 
 .qr svg {
-  width: 20rem;
-  height: 20rem;
+  width: 16rem;
+  height: 16rem;
 }
 
 .phone-text {
-  font-size: 1.25rem;
+  font-size: 1.3rem;
   color: var(--muted);
   line-height: 1.5;
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
 }
 
 .phone-url {
-  font-size: 1.1rem;
+  font-size: 1.15rem;
   color: var(--muted);
-  margin-top: 0.75rem;
-  opacity: 0.7;
+  margin-top: 0.7rem;
+  opacity: 0.8;
 }
 
 .login-box .brand {
@@ -305,10 +305,10 @@ img {
 }
 
 .sidebar {
-  width: 16rem;
+  width: 16.5rem;
   flex-shrink: 0;
-  background: #0e1118;
-  border-right: 0.1rem solid #1b202a;
+  background: #0b0f18;
+  border-right: 0.1rem solid #1b2232;
   display: flex;
   flex-direction: column;
 }
@@ -319,16 +319,16 @@ img {
 }
 
 .nav {
-  padding: 0 1rem;
+  padding: 0 0.9rem;
 }
 
 .nav-item {
   display: flex;
   align-items: center;
-  padding: 1rem 1.1rem;
-  margin-bottom: 0.6rem;
-  border-radius: 0.75rem;
-  font-size: 1.2rem;
+  padding: 0.95rem 1.05rem;
+  margin-bottom: 0.5rem;
+  border-radius: 0.8rem;
+  font-size: 1.35rem;
   font-weight: 600;
   color: var(--muted);
   cursor: pointer;
@@ -336,12 +336,12 @@ img {
 }
 
 .nav-item .icon {
-  margin-right: 1.1rem;
+  margin-right: 1rem;
 }
 
 .nav-item.selected {
   color: var(--text);
-  background: #212530;
+  background: #1c2436;
 }
 
 .nav-item.selected .icon {
@@ -355,10 +355,10 @@ img {
 
 .sidebar-foot {
   margin-top: auto;
-  padding: 2rem 1.9rem;
-  font-size: 0.85rem;
-  line-height: 1.6;
-  color: #7e889a;
+  padding: 1.5rem 1.5rem;
+  font-size: 1.05rem;
+  line-height: 1.55;
+  color: #8f9bb0;
 }
 
 .sidebar-dot {
@@ -388,24 +388,24 @@ img {
   bottom: 0;
   display: flex;
   flex-direction: column;
-  padding: 2.25rem 2.5rem 0;
+  padding: 1.8rem 2.2rem 0;
 }
 
 .panel-head {
   display: flex;
   align-items: baseline;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.2rem;
   flex-shrink: 0;
 }
 
 .panel-title {
-  font-size: 2.4rem;
+  font-size: 2.3rem;
   font-weight: 800;
-  margin-right: 1.5rem;
+  margin-right: 1.4rem;
 }
 
 .panel-sub {
-  font-size: 1.5rem;
+  font-size: 1.45rem;
   color: var(--muted);
   flex: 1;
   white-space: nowrap;
@@ -414,10 +414,10 @@ img {
 }
 
 .panel-hint {
-  font-size: 1.1rem;
+  font-size: 1.2rem;
   color: var(--muted);
   padding: 0.3rem 0.8rem;
-  border-left: 0.35rem solid #e5333b;
+  border-left: 0.35rem solid var(--accent);
 }
 
 .panel-body {
@@ -427,16 +427,16 @@ img {
 }
 
 .categories {
-  width: 16rem;
+  width: 16.5rem;
   flex-shrink: 0;
-  margin-right: 1.75rem;
+  margin-right: 1.5rem;
   padding-bottom: 2rem;
 }
 
 .category {
-  padding: 0.85rem 1.1rem;
-  border-radius: 0.6rem;
-  font-size: 1.15rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.65rem;
+  font-size: 1.3rem;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -482,7 +482,7 @@ img {
   position: absolute;
   right: 0.5rem;
   bottom: -2.2rem;
-  font-size: 1.1rem;
+  font-size: 1.25rem;
   color: var(--muted);
 }
 
@@ -552,8 +552,9 @@ img {
 .name {
   flex-shrink: 0;
   margin-top: 0.5rem;
-  font-size: 1.15rem;
-  color: #d6dbe3;
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: #e4e8f0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -821,8 +822,8 @@ img {
 
 .card-title {
   margin-top: 0.6rem;
-  font-size: 1.15rem;
-  font-weight: 600;
+  font-size: 1.3rem;
+  font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -833,7 +834,7 @@ img {
 }
 
 .card-sub {
-  font-size: 1.05rem;
+  font-size: 1.15rem;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -847,49 +848,49 @@ img {
 .detail-header {
   display: flex;
   flex-shrink: 0;
-  margin-bottom: 2rem;
+  margin-bottom: 1.8rem;
 }
 
 .detail-poster {
   position: relative;
-  width: 17rem;
-  height: 25.5rem;
+  width: 14rem;
+  height: 21rem;
   flex-shrink: 0;
   border-radius: 1rem;
   overflow: hidden;
   background: var(--logo);
-  margin-right: 3rem;
-  border: 0.15rem solid rgba(255, 255, 255, 0.1);
+  margin-right: 2.5rem;
+  border: 0.15rem solid rgba(255, 255, 255, 0.12);
 }
 
 .detail-info {
   flex: 1;
   min-width: 0;
-  max-width: 75rem;
+  max-width: 62rem;
 }
 
 .detail-title {
-  font-size: 3.4rem;
+  font-size: 3.1rem;
   font-weight: 800;
   line-height: 1.1;
 }
 
 .detail-meta {
-  font-size: 1.4rem;
+  font-size: 1.5rem;
   color: var(--muted);
-  margin: 1rem 0 1.25rem;
+  margin: 0.9rem 0 1.1rem;
 }
 
 .detail-plot {
-  font-size: 1.4rem;
+  font-size: 1.45rem;
   line-height: 1.5;
-  max-height: 10.5rem;
+  max-height: 11rem;
   overflow: hidden;
   margin-bottom: 1rem;
 }
 
 .detail-credit {
-  font-size: 1.15rem;
+  font-size: 1.3rem;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -976,21 +977,21 @@ img {
 }
 
 .episode-title {
-  font-size: 1.45rem;
+  font-size: 1.55rem;
   font-weight: 700;
 }
 
 .episode-meta {
-  font-size: 1.15rem;
+  font-size: 1.25rem;
   color: var(--muted);
   margin: 0.3rem 0 0.5rem;
 }
 
 .episode-plot {
-  font-size: 1.15rem;
+  font-size: 1.25rem;
   color: var(--muted);
   line-height: 1.45;
-  max-height: 3.4rem;
+  max-height: 3.7rem;
   overflow: hidden;
 }
 
@@ -1056,13 +1057,13 @@ img {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 60rem;
-  margin-left: -30rem;
+  width: 48rem;
+  margin-left: -24rem;
   transform: translateY(-50%);
   text-align: center;
-  background: rgba(21, 23, 29, 0.92);
+  background: rgba(14, 19, 30, 0.94);
   border-radius: 1.25rem;
-  padding: 2.5rem;
+  padding: 2.2rem;
   display: none;
 }
 
@@ -1121,7 +1122,7 @@ img {
 
 .discover-hero {
   position: relative;
-  min-height: 35rem;
+  min-height: 28rem;
   overflow: hidden;
   display: flex;
   align-items: flex-end;
@@ -1149,50 +1150,50 @@ img {
 }
 
 .discover-shade {
-  background: linear-gradient(90deg, #090b10 2%, rgba(9, 11, 16, 0.94) 22%, rgba(9, 11, 16, 0.25) 75%),
-    linear-gradient(0deg, #090b10, rgba(9, 11, 16, 0) 65%);
+  background: linear-gradient(90deg, #05070c 2%, rgba(5, 7, 12, 0.94) 24%, rgba(5, 7, 12, 0.25) 75%),
+    linear-gradient(0deg, #05070c, rgba(5, 7, 12, 0) 65%);
 }
 
 .discover-copy {
   position: relative;
-  width: 60%;
-  max-width: 51rem;
-  padding: 5rem 3.5rem 3.5rem;
+  width: 64%;
+  max-width: 46rem;
+  padding: 3.2rem 3rem 2.6rem;
   box-sizing: border-box;
 }
 
 .discover-eyebrow {
-  color: #e4acb3;
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0.18rem;
+  color: #ff7a93;
+  font-size: 1.1rem;
+  font-weight: 800;
+  letter-spacing: 0.16rem;
   text-transform: uppercase;
-  margin-bottom: 1.15rem;
+  margin-bottom: 0.9rem;
 }
 
 .discover-title {
-  font-size: 4.6rem;
+  font-size: 3.8rem;
   font-weight: 800;
-  line-height: 1.04;
-  letter-spacing: -0.15rem;
-  margin: 0 0 1.3rem;
+  line-height: 1.05;
+  letter-spacing: -0.12rem;
+  margin: 0 0 1rem;
   overflow-wrap: break-word;
 }
 
 .discover-meta {
-  font-size: 1.1rem;
-  color: #d2d8e2;
-  margin-bottom: 1rem;
+  font-size: 1.3rem;
+  color: #dbe1ec;
+  margin-bottom: 0.9rem;
 }
 
 .discover-plot {
-  font-size: 1.25rem;
-  line-height: 1.65;
-  color: #b4bdca;
-  max-height: 6.2rem;
+  font-size: 1.4rem;
+  line-height: 1.55;
+  color: #c2cbd9;
+  max-height: 6.6rem;
   overflow: hidden;
   white-space: normal;
-  margin-bottom: 1.8rem;
+  margin-bottom: 1.5rem;
 }
 
 .discover-actions {
@@ -1203,18 +1204,18 @@ img {
 }
 
 .discover-actions .button {
-  font-size: 1.1rem;
-  border-radius: 0.5rem;
-  padding: 0.9rem 1.3rem;
-  margin-bottom: 0.75rem;
+  font-size: 1.3rem;
+  border-radius: 2rem;
+  padding: 0.95rem 1.6rem;
+  margin-bottom: 0.7rem;
 }
 
 .discover-section {
-  margin: 0 0 2.2rem;
+  margin: 0 0 2rem;
 }
 
 .discover-section-head {
-  padding: 0 3.5rem;
+  padding: 0 3rem;
   margin-bottom: 0.5rem;
   display: flex;
   align-items: baseline;
@@ -1222,9 +1223,9 @@ img {
 }
 
 .discover-section-title {
-  font-size: 1.7rem;
-  line-height: 1.3;
-  font-weight: 700;
+  font-size: 1.9rem;
+  line-height: 1.25;
+  font-weight: 800;
   letter-spacing: -0.03rem;
   margin: 0;
 }
@@ -1232,12 +1233,12 @@ img {
 .discover-section-note,
 .discover-status {
   color: var(--muted);
-  font-size: 1.05rem;
-  line-height: 1.6;
+  font-size: 1.2rem;
+  line-height: 1.55;
 }
 
 .discover-status {
-  padding: 1rem 3.5rem;
+  padding: 1rem 3rem;
 }
 
 .discover-row {
@@ -1245,22 +1246,22 @@ img {
   align-items: stretch;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 0.7rem 3.5rem 1rem;
+  padding: 0.7rem 3rem 1rem;
   -webkit-overflow-scrolling: touch;
 }
 
 .discover-tile {
   position: relative;
   flex-shrink: 0;
-  width: 13.2rem;
-  height: 21.7rem;
+  width: 12.2rem;
+  height: 20.5rem;
   margin-right: 1.25rem;
-  border-radius: 0.65rem;
+  border-radius: 0.75rem;
 }
 
 .discover-tile.tile-live {
-  width: 19rem;
-  height: 13rem;
+  width: 17.5rem;
+  height: 12.2rem;
 }
 
 .discover-tile.focused .poster,
@@ -1285,12 +1286,16 @@ img {
   outline-offset: 0.2rem;
 }
 
-/* Browser-Fenster skalieren bis zu lesbaren Mindestgrößen. 1080p/4K-TVs
-   behalten die bisherige proportionale Skalierung ohne moderne CSS-Abhängigkeit. */
+/* Browser-Fenster skalieren bis zu lesbaren Mindestgrößen. Fernseher (auch 720p/1280px
+   webOS-Viewports) behalten immer die große proportionale 10-Fuß-Schrift. */
 @media (max-width: 1440px) {
-  html { font-size: 12px; }
+  html:not(.is-tv) { font-size: 13px; }
   .discover-copy { width: 70%; }
-  .discover-hero { min-height: 33rem; }
+  .discover-hero { min-height: 27rem; }
+}
+
+html.is-tv {
+  font-size: calc(100vw / 78);
 }
 
 @media (max-width: 1000px) {
@@ -1320,11 +1325,11 @@ img {
   align-items: center;
   width: 100%;
   box-sizing: border-box;
-  padding: 0.7rem 0.9rem;
-  border-radius: 0.7rem;
-  background: #171b24;
-  border: 0.12rem solid #262c38;
-  font-size: 1rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.75rem;
+  background: #141a28;
+  border: 0.12rem solid #263147;
+  font-size: 1.2rem;
   font-weight: 600;
   color: var(--text);
   cursor: pointer;
@@ -1351,13 +1356,13 @@ img {
 
 .language-badge {
   display: inline-block;
-  min-width: 2.2rem;
-  padding: 0.2rem 0.35rem;
+  min-width: 2.3rem;
+  padding: 0.2rem 0.4rem;
   box-sizing: border-box;
-  border-radius: 0.35rem;
+  border-radius: 0.4rem;
   background: var(--accent);
   color: #fff;
-  font-size: 0.75rem;
+  font-size: 0.9rem;
   font-weight: 800;
   letter-spacing: 0.05rem;
   text-align: center;
@@ -1368,16 +1373,16 @@ img {
 }
 
 .language-list {
-  max-height: 30rem;
+  max-height: 28rem;
 }
 
 .language-option {
   display: flex;
   align-items: center;
-  padding: 0.8rem 1rem;
+  padding: 0.85rem 1rem;
   margin-bottom: 0.35rem;
   border-radius: 0.7rem;
-  font-size: 1.2rem;
+  font-size: 1.35rem;
   cursor: pointer;
 }
 
@@ -1397,7 +1402,7 @@ img {
 }
 
 .language-count {
-  font-size: 0.95rem;
+  font-size: 1.15rem;
   color: var(--muted);
 }
 
