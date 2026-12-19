@@ -40,11 +40,12 @@ var CA = loadCertificates(path.join(__dirname, 'cacert.pem'));
 // Gemeinsame Keep-Alive-Agents: Ohne gemeinsamen https.Agent baut Node 0.12
 // bei JEDER HTTPS-Anfrage (jedes HLS-Segment, jedes Logo) einen neuen SSL_CTX
 // und parst alle ~140 Stammzertifikate neu — das bremste HTTPS auf ~4 Mbit/s.
+// Kurzes keepAliveMsecs verhindert, dass Node 0.12 tote IPTV-Sockets wiederverwendet.
 var httpAgent = http.Agent
-  ? new http.Agent({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: 32, maxFreeSockets: 16 })
+  ? new http.Agent({ keepAlive: true, keepAliveMsecs: 3000, maxSockets: 24, maxFreeSockets: 8 })
   : undefined;
 var httpsAgent = https.Agent
-  ? new https.Agent({ keepAlive: true, keepAliveMsecs: 15000, maxSockets: 32, maxFreeSockets: 16, ca: CA, rejectUnauthorized: false })
+  ? new https.Agent({ keepAlive: true, keepAliveMsecs: 3000, maxSockets: 24, maxFreeSockets: 8, ca: CA, rejectUnauthorized: false })
   : undefined;
 
 var activeStreams = 0;
@@ -169,7 +170,7 @@ function proxy(req, res, query) {
     res.on('finish', releaseStream);
   }
 
-  function fetch(address, redirects, originHost) {
+  function fetch(address, redirects, originHost, retriedStale) {
     if (closed) return;
     var options;
     try {
@@ -189,9 +190,19 @@ function proxy(req, res, query) {
     options.method = req.method;
     options.headers = reqHeaders;
     var isHttps = options.protocol === 'https:';
-    if (isHttps && httpsAgent) options.agent = httpsAgent;
+    // Bei einem Retry nach totem Keep-Alive-Socket immer frische Verbindung erzwingen.
+    if (retriedStale) {
+      options.agent = false;
+      if (CA && isHttps) {
+        options.ca = CA;
+        options.rejectUnauthorized = false;
+      }
+    } else if (isHttps && httpsAgent) options.agent = httpsAgent;
     else if (!isHttps && httpAgent) options.agent = httpAgent;
-    else if (CA && isHttps) options.ca = CA;
+    else if (CA && isHttps) {
+      options.ca = CA;
+      options.rejectUnauthorized = false;
+    }
     var client = isHttps ? https : http;
     var upstream;
     try {
@@ -210,7 +221,7 @@ function proxy(req, res, query) {
           } catch (e) {
             return sendError(res, 502, 'Ungültige Weiterleitung');
           }
-          return fetch(nextAddress, redirects + 1, originHost || options.host);
+          return fetch(nextAddress, redirects + 1, originHost || options.host, false);
         }
         if (req.method !== 'HEAD' && response.statusCode < 300 && isPlaylist(address, response.headers['content-type'])) {
           return sendPlaylist(res, response, address, query.ua);
@@ -241,6 +252,7 @@ function proxy(req, res, query) {
       return sendError(res, 400, 'Ungültige Stream-Anfrage');
     }
     currentUpstream = upstream;
+    if (upstream.setNoDelay) upstream.setNoDelay(true);
     var timeoutMs = isCatalogApiUrl(address) ? PLAYLIST_TIMEOUT_MS : UPSTREAM_TIMEOUT_MS;
     if (upstream.setTimeout) {
       upstream.setTimeout(timeoutMs, function () {
@@ -251,12 +263,16 @@ function proxy(req, res, query) {
     }
     upstream.on('error', function (e) {
       releaseStream();
+      // Toter Keep-Alive-Socket (ECONNRESET / socket hang up) vor erstem Byte: sofort einmal frisch verbinden.
+      if (!closed && !res.headersSent && !retriedStale && e && (e.code === 'ECONNRESET' || /hang up/i.test(e.message || ''))) {
+        return fetch(address, redirects, originHost, true);
+      }
       if (!closed) sendError(res, 502, 'Server nicht erreichbar: ' + e.message);
     });
     upstream.end();
   }
 
-  fetch(target, 0, null);
+  fetch(target, 0, null, false);
 }
 
 function serveFile(req, res, pathname) {

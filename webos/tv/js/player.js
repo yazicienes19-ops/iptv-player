@@ -222,15 +222,15 @@
   PlayerScreen.prototype.attachSource = function (url, direct) {
     const v = this.video;
     this.releaseVideo();
-    // Auf LG webOS (Starfish) kann <source type="...;mediaOption=..."> den
-    // User-Agent direkt im Hardware-Decoder senden — ganz ohne langsamen Node-Proxy.
+    // Auf LG webOS (Starfish) darf mediaOption NUR für HLS (.m3u8) mit User-Agent
+    // genutzt werden — bei MP4/MKV/TS verursacht adaptiveStreaming/mediaOption Hänger!
     const mime = mediaMimeFor(url);
-    if (direct && isWebOsTv() && mime && document && document.createElement) {
-      const ua = App.settings && App.settings.userAgent;
+    const ua = App.settings && App.settings.userAgent;
+    if (direct && !this.plainDirect && isWebOsTv() && mime === 'application/vnd.apple.mpegurl' && ua && document && document.createElement) {
       const option = {
+        mediaTransportType: 'HLS',
         option: {
-          transmission: ua ? { httpHeader: { 'user-agent': ua } } : {},
-          adaptiveStreaming: { maxWidth: 3840, maxHeight: 2160 },
+          transmission: { httpHeader: { 'user-agent': ua } },
         },
       };
       const source = document.createElement('source');
@@ -347,13 +347,20 @@
 
   PlayerScreen.prototype.fail = function (message) {
     if (this.destroyed || this.retryTimer) return;
-    // 1. Rückfall: Bei Live-Sendern zuerst alternatives Format (.m3u8 ↔ .ts) direkt testen.
-    if (this.isLive && this.isLive() && !this.started && !this.swappedFormat && swapLiveExt(this.currentUrl)) {
-      this.swappedFormat = true;
+    // 1. Rückfall: Falls mediaOption auf älterem webOS klemmt, zuerst direkt ohne mediaOption testen.
+    if (this.direct && !this.started && !this.plainDirect && isWebOsTv() && mediaMimeFor(this.currentUrl) === 'application/vnd.apple.mpegurl') {
+      this.plainDirect = true;
       this.open();
       return;
     }
-    // 2. Rückfall: Erst danach nur für DIESEN Stream über den Hilfsdienst (kein globales Vergiften).
+    // 2. Rückfall: Bei Live-Sendern alternatives Format (.m3u8 ↔ .ts) direkt testen.
+    if (this.isLive && this.isLive() && !this.started && !this.swappedFormat && swapLiveExt(this.currentUrl)) {
+      this.swappedFormat = true;
+      this.plainDirect = false;
+      this.open();
+      return;
+    }
+    // 3. Rückfall: Erst danach nur für DIESEN Stream über den Hilfsdienst (kein globales Vergiften).
     if (this.direct && !this.started && !this.useProxy) {
       this.useProxy = true;
       this.swappedFormat = false;
@@ -368,8 +375,14 @@
     let remaining = 3 * this.retries;
     const tick = () => {
       this.showError(message, 'Neuer Versuch in ' + remaining + ' s (' + this.retries + '/' + MAX_RETRIES + ')');
-      if (remaining-- <= 0) { this.retryTimer = null; this.open(); }
-      else this.retryTimer = setTimeout(tick, 1000);
+      if (remaining-- <= 0) {
+        this.retryTimer = null;
+        // Wenn ein laufender Live-Stream mehrfach hängen bleibt, Format (.m3u8 ↔ .ts) wechseln.
+        if (this.retries >= 2 && this.isLive && this.isLive() && swapLiveExt(this.currentUrl)) {
+          this.swappedFormat = !this.swappedFormat;
+        }
+        this.open();
+      } else this.retryTimer = setTimeout(tick, 1000);
     };
     tick();
   };
@@ -442,6 +455,7 @@
     this.retries = 0;
     this.useProxy = false;
     this.swappedFormat = false;
+    this.plainDirect = false;
     this.open();
   };
 
@@ -452,6 +466,7 @@
     this.retries = 0;
     this.useProxy = false;
     this.swappedFormat = false;
+    this.plainDirect = false;
     this.open();
   };
 

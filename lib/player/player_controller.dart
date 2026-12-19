@@ -153,6 +153,7 @@ class PlaybackState {
 class PlayerController extends Notifier<PlaybackState> {
   static const maxRetries = 4;
   static const _startTimeout = Duration(seconds: 18);
+  static const _stallTimeout = Duration(seconds: 14);
 
   static const _hlsResolver = HlsResolver();
 
@@ -161,6 +162,7 @@ class PlayerController extends Notifier<PlaybackState> {
 
   final _subscriptions = <StreamSubscription<Object?>>[];
   Timer? _watchdog;
+  Timer? _stallWatchdog;
   Timer? _retryTimer;
   Timer? _watchFlushTimer;
   final _watchClock = Stopwatch()..start();
@@ -219,6 +221,11 @@ class PlayerController extends Notifier<PlaybackState> {
         if (w != null && w > 0) _markStarted();
       }),
       player.stream.position.listen((p) {
+        // Echter Bild-/Positionsfortschritt beendet einen laufenden Hänger-Timer.
+        if (p > Duration.zero && _stallWatchdog != null && !player.state.buffering) {
+          _stallWatchdog?.cancel();
+          _stallWatchdog = null;
+        }
         // Bei separat angehängten Tonspuren läuft der Ton vor dem ersten Bild an.
         // Fortschritt zählt deshalb erst nach 3 s als Start (nur für reine Radio-Streams).
         final openedFor = _openedAt == null ? Duration.zero : DateTime.now().difference(_openedAt!);
@@ -238,6 +245,8 @@ class PlayerController extends Notifier<PlaybackState> {
       }),
       player.stream.playing.listen((playing) {
         if (!playing) {
+          _stallWatchdog?.cancel();
+          _stallWatchdog = null;
           _viewingTime.resetSample();
           _flushWatch();
           _saveResume();
@@ -247,6 +256,10 @@ class PlayerController extends Notifier<PlaybackState> {
         if (buffering) {
           _viewingTime.resetSample();
           _flushWatch();
+          _armStallWatchdog();
+        } else {
+          _stallWatchdog?.cancel();
+          _stallWatchdog = null;
         }
       }),
       player.stream.completed.listen((done) {
@@ -299,25 +312,33 @@ class PlayerController extends Notifier<PlaybackState> {
     return const PlaybackState();
   }
 
-  /// Konfiguriert libmpv optimal für IPTV (Hardware-Dekodierung, Auto-Reconnect,
-  /// angepasster RAM-Puffer, kein Festplatten-Cache, tolerantes TLS für Anbieter).
-  Future<void> _applyMpvTuning({required bool isLive}) async {
+  /// Konfiguriert libmpv optimal für IPTV ohne Hänger bei HLS/VOD oder Live-TS.
+  Future<void> _applyMpvTuning({required bool isLive, String? streamUrl}) async {
     final settings = ref.read(settingsProvider);
     final profile = settings.bufferProfile;
     final backMb = (profile.maxBufferMb ~/ 4).clamp(8, 32);
+    final isContinuousTs = isLive && StreamFallback.formatLabelOf(streamUrl ?? '') != 'HLS';
     final options = <String, String>{
       'cache': 'yes',
       'cache-on-disk': 'no',
-      'hwdec': settings.hardwareDecoding ? 'auto-safe' : 'no',
+      // media_kit nutzt vo=libmpv; 'auto' (Standard von VideoController) vermeidet
+      // VideoToolbox-Frame-Stalls, 'no' schaltet Hardware-Dekodierung gezielt ab.
+      'hwdec': settings.hardwareDecoding ? 'auto' : 'no',
       'network-timeout': '15',
       'tls-verify': 'no',
       'demuxer-max-bytes': '${profile.maxBufferMb}MiB',
       'demuxer-max-back-bytes': '${backMb}MiB',
       'demuxer-readahead-secs': '${isLive ? profile.liveReadaheadSecs : profile.vodReadaheadSecs}',
-      'cache-pause-initial': 'yes',
-      'cache-pause-wait': isLive ? '1' : '1.5',
-      'stream-lavf-o':
-          'reconnect=1,reconnect_streamed=1,reconnect_at_eof=1,reconnect_delay_max=5,reconnect_on_network_error=1',
+      // Live-Streams kommen in 1x Echtzeit an: cache-pause-initial=yes würde bei
+      // jedem kleinen Puffer-Dip sofort einfrieren.
+      'cache-pause': 'yes',
+      'cache-pause-initial': 'no',
+      'cache-pause-wait': isLive ? '0.3' : '1',
+      // WICHTIG: Niemals reconnect_at_eof=1 setzen — das bricht HLS-Segmente und
+      // VOD-Range-Anfragen (EOF ist dort normal und führt sonst zu Endlos-Hängern!).
+      'stream-lavf-o': isContinuousTs
+          ? 'reconnect=1,reconnect_streamed=1,reconnect_delay_max=4'
+          : 'reconnect=1,reconnect_delay_max=4',
     };
     for (final entry in options.entries) {
       try {
@@ -326,6 +347,21 @@ class PlayerController extends Notifier<PlaybackState> {
         // Ältere libmpv-Builds ignorieren unbekannte Einzeloptionen.
       }
     }
+  }
+
+  /// Erkennt dauerhaft eingefrorene Streams (z. B. halb-offene TCP-Verbindung vom
+  /// IPTV-Server) und startet nach [_stallTimeout] automatisch neu / wechselt Format.
+  void _armStallWatchdog() {
+    if (!_acceptStartEvents || state.isLoading || state.hasError || state.playingOffline) return;
+    if (!player.state.playing || _stallWatchdog != null) return;
+    final session = _session;
+    _stallWatchdog = Timer(_stallTimeout, () {
+      _stallWatchdog = null;
+      if (session != _session || state.isLoading || state.hasError) return;
+      if (player.state.buffering && player.state.playing) {
+        _onError('Der Stream hängt — verbinde neu …');
+      }
+    });
   }
 
   /// Filme und Folgen setzen an der gemerkten Stelle fort, außer mit [fromStart].
@@ -529,15 +565,21 @@ class PlayerController extends Notifier<PlaybackState> {
       if (local == null) await ref.read(networkGuardProvider).ensureAllowed();
 
       // Puffer, Hardware-Dekodierung und Reconnect-Parameter für Live vs. VOD setzen.
-      await _applyMpvTuning(isLive: isLive);
-      // Getarnter User-Agent & optionaler Referer auch für libmpv (gilt für Video- und Tonspuren).
+      await _applyMpvTuning(isLive: isLive, streamUrl: plan.url);
+      // Getarnter User-Agent & optionaler Referer über eigene mpv-Properties setzen
+      // (nicht doppelt in http-header-fields, sonst senden strenge Server 403/Drops).
       await _setMpvOption('user-agent', plan.userAgent);
       await _setMpvOption('referrer', channel.httpHeaders['Referer'] ?? '');
       if (session != _session) return;
 
-      final requestHeaders = <String, String>{
+      final resolverHeaders = <String, String>{
         ...channel.httpHeaders,
         'User-Agent': plan.userAgent,
+      };
+      final extraHeaders = <String, String>{
+        for (final entry in channel.httpHeaders.entries)
+          if (entry.key.toLowerCase() != 'user-agent' && entry.key.toLowerCase() != 'referer')
+            entry.key: entry.value,
       };
       // Im Browser spielt der Fernseher HLS selbst ab, samt separater Tonspuren.
       // Auf webOS läuft der Stream über den Hilfsdienst, damit der getarnte User-Agent gilt.
@@ -545,7 +587,7 @@ class PlayerController extends Notifier<PlaybackState> {
           ? ResolvedStream(local)
           : kIsWeb
           ? ResolvedStream(proxiedUrl(plan.url, userAgent: plan.userAgent))
-          : await _hlsResolver.resolve(plan.url, ref.read(iptvHttpClientProvider), headers: requestHeaders);
+          : await _hlsResolver.resolve(plan.url, ref.read(iptvHttpClientProvider), headers: resolverHeaders);
       if (session != _session) return;
       // stop() setzt Breite und Position zurück, damit alte Werte nicht als Start zählen.
       await player.stop();
@@ -554,7 +596,7 @@ class PlayerController extends Notifier<PlaybackState> {
         Media(
           stream.url,
           start: startAt,
-          httpHeaders: local != null ? null : requestHeaders,
+          httpHeaders: local != null || extraHeaders.isEmpty ? null : extraHeaders,
         ),
       );
       if (session == _session) {
@@ -700,6 +742,8 @@ class PlayerController extends Notifier<PlaybackState> {
 
   void _cancelTimers() {
     _watchdog?.cancel();
+    _stallWatchdog?.cancel();
+    _stallWatchdog = null;
     _retryTimer?.cancel();
   }
 
