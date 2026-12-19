@@ -32,6 +32,23 @@ String formatBytes(int bytes) {
   return '${(bytes / 1024 / 1024 / 1024).toStringAsFixed(1).replaceAll('.', ',')} GB';
 }
 
+/// „14,2 MB/s“ oder „820 KB/s“
+String formatSpeed(double bytesPerSecond) {
+  if (bytesPerSecond < 1024 * 1024) return '${(bytesPerSecond / 1024).toStringAsFixed(0)} KB/s';
+  return '${(bytesPerSecond / 1024 / 1024).toStringAsFixed(1).replaceAll('.', ',')} MB/s';
+}
+
+String? formatEta(int remainingBytes, double bytesPerSecond) {
+  if (remainingBytes <= 0 || bytesPerSecond <= 1024) return null;
+  final secs = (remainingBytes / bytesPerSecond).round();
+  if (secs < 60) return 'noch $secs s';
+  final m = secs ~/ 60;
+  final s = secs % 60;
+  if (m < 60) return 'noch $m Min. ${s.toString().padLeft(2, '0')} s';
+  final h = m ~/ 60;
+  return 'noch $h Std. ${m % 60} Min.';
+}
+
 /// Downloads und Aufnahmen: Fortschritt, Pause, Weiterladen, Abspielen, Löschen.
 class DownloadsView extends ConsumerStatefulWidget {
   const DownloadsView({super.key, this.compact = false});
@@ -55,6 +72,7 @@ class _DownloadsViewState extends ConsumerState<DownloadsView> {
     final hPad = widget.compact ? 16.0 : 40.0;
     final used = items.where((i) => i.isDone || i.isActive).fold<int>(0, (sum, i) => sum + i.received);
     final dir = ref.read(downloadsProvider.notifier).directoryPath;
+    final turbo = ref.watch(settingsProvider.select((s) => s.turboDownloads));
 
     return CustomScrollView(
       slivers: [
@@ -96,6 +114,21 @@ class _DownloadsViewState extends ConsumerState<DownloadsView> {
                               ),
                               const SizedBox(width: 8),
                             ],
+                            const SizedBox(width: 6),
+                            Tooltip(
+                              message:
+                                  'Lädt große Dateien mit bis zu 6 parallelen Verbindungen (fällt bei Server-Limit automatisch zurück)',
+                              child: SizedBox(
+                                height: 36,
+                                child: GlassPill(
+                                  icon: Icons.bolt_rounded,
+                                  label: turbo ? 'Turbo (6×)' : 'Turbo aus',
+                                  selected: turbo,
+                                  onTap: () =>
+                                      ref.read(settingsProvider.notifier).update((s) => s.copyWith(turboDownloads: !turbo)),
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -207,10 +240,17 @@ class _DownloadTileState extends ConsumerState<_DownloadTile> {
       final minutes = length == null ? '' : ' · ${length.inMinutes} Min.';
       return 'Aufnahme$minutes · ${formatBytes(item.received)}${item.error == null ? '' : ' · ${item.error}'}';
     }
+    final speedText = (item.bytesPerSecond != null && item.bytesPerSecond! > 1024)
+        ? ' · ${formatSpeed(item.bytesPerSecond!)}'
+        : '';
+    final eta = (item.total != null && item.bytesPerSecond != null && item.bytesPerSecond! > 1024)
+        ? formatEta(item.total! - item.received, item.bytesPerSecond!)
+        : null;
+    final etaText = eta == null ? '' : ' · $eta';
     return switch (item.status) {
       DownloadStatus.queued => item.received == 0 ? 'Wartet, bis der laufende Download fertig ist' : 'Wartet · $size',
       DownloadStatus.downloading =>
-        'Wird geladen · $size$percent${(item.segments ?? 1) > 1
+        'Wird geladen · $size$percent$speedText$etaText${(item.segments ?? 1) > 1
             ? ' · ${item.segments} Verbindungen'
             : item.note == null
             ? ''
@@ -359,11 +399,14 @@ class _ConnectionLimitLine extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final info = ref.watch(xtreamConnectionInfoProvider).value;
+    final turbo = ref.watch(settingsProvider.select((s) => s.turboDownloads));
     if (info == null) return const SizedBox.shrink();
-    final text = info.max <= 0
-        ? 'Dein Anbieter nennt kein Verbindungslimit, darum lädt IpFlix vorsichtshalber mit einer Verbindung.'
+    final text = turbo
+        ? 'Turbo-Download aktiv: nutzt bis zu 6 parallele Verbindungen für maximale Geschwindigkeit und fällt bei Server-Limit automatisch zurück.'
+        : info.max <= 0
+        ? 'Dein Anbieter nennt kein Verbindungslimit, darum lädt IpFlix mit einer Verbindung.'
         : info.max == 1
-        ? 'Dein Konto erlaubt nur 1 Verbindung gleichzeitig. Schneller als der Anbieter pro Verbindung liefert, geht es deshalb nicht.'
+        ? 'Dein Konto meldet 1 Verbindung. Schalte „Turbo“ ein, um trotzdem mehrere parallele Verbindungen beim VOD-Server zu testen.'
         : 'Dein Konto erlaubt ${info.max} Verbindungen gleichzeitig, gerade belegt: ${info.active}. Große Downloads nutzen die freien.';
     return Padding(
       padding: const EdgeInsets.only(top: 6),

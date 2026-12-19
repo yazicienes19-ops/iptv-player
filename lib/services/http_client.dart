@@ -12,6 +12,8 @@ Dio createHttpClient({
   Duration connectTimeout = const Duration(seconds: 15),
   Duration receiveTimeout = const Duration(seconds: 60),
   bool allowBadCertificates = false,
+  bool autoUncompress = true,
+  int? maxConnectionsPerHost,
 }) {
   final dio = Dio(
     BaseOptions(
@@ -22,7 +24,12 @@ Dio createHttpClient({
       headers: {'User-Agent': userAgent},
     ),
   );
-  configureHttpAdapter(dio, allowBadCertificates: allowBadCertificates);
+  configureHttpAdapter(
+    dio,
+    allowBadCertificates: allowBadCertificates,
+    autoUncompress: autoUncompress,
+    maxConnectionsPerHost: maxConnectionsPerHost,
+  );
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) async {

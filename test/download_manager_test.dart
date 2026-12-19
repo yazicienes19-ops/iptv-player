@@ -278,6 +278,24 @@ void main() {
       expect(resumed.where((r) => r != null && !r.startsWith('bytes=0-')), isNotEmpty);
       expect(await (await e.fileOf(e.items.single)).readAsBytes(), body);
     });
+
+    test('Turbo-Modus nutzt 6 Verbindungen trotz Budget 1 und fällt bei 403 sicher zurück', () async {
+      provider.throttle = true;
+      final e = DownloadEngine(
+        dio: Dio(),
+        directory: () async => dir,
+        store: store,
+        onChange: (_) {},
+        connectionBudget: () async => 1,
+        turboConnections: () => 6,
+        minSegmentedSize: 64 * 1024,
+      );
+      await e.enqueue(movie('t1'), playlistId: 'a', title: 'Turbo');
+      await _until(() => e.items.single.isDone, timeout: const Duration(seconds: 20));
+      expect(e.items.single.segments, 6);
+      expect(provider.maxOpen, greaterThanOrEqualTo(4));
+      expect(await (await e.fileOf(e.items.single)).readAsBytes(), body);
+    });
   });
 
   test('Download-Liste nicht lesbar: kein Überschreiben, nächster Versuch liest erneut', () async {

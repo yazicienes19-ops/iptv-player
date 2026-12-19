@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 
@@ -39,6 +40,7 @@ class DownloadItem {
     this.recordedFor,
     this.segments,
     this.note,
+    this.bytesPerSecond,
   });
 
   final String id;
@@ -65,6 +67,9 @@ class DownloadItem {
   /// Warum mit dieser Verbindungszahl geladen wird (z. B. Anbieterlimit), für die Anzeige.
   final String? note;
 
+  /// Aktuelle Übertragungsrate in Bytes/Sekunde (nur während aktiver Downloads).
+  final double? bytesPerSecond;
+
   bool get isDone => status == DownloadStatus.done;
   bool get isActive => status == DownloadStatus.downloading;
   double? get fraction => total == null || total! <= 0 ? null : (received / total!).clamp(0.0, 1.0);
@@ -78,6 +83,7 @@ class DownloadItem {
     Duration? recordedFor,
     int? Function()? segments,
     String? Function()? note,
+    double? Function()? bytesPerSecond,
   }) => DownloadItem(
     id: id,
     kind: kind,
@@ -96,6 +102,7 @@ class DownloadItem {
     recordedFor: recordedFor ?? this.recordedFor,
     segments: segments != null ? segments() : this.segments,
     note: note != null ? note() : this.note,
+    bytesPerSecond: bytesPerSecond != null ? bytesPerSecond() : this.bytesPerSecond,
   );
 
   Map<String, dynamic> toJson() => {
@@ -195,7 +202,8 @@ class DownloadEngine {
     required this.onChange,
     this.beforeRequest,
     this.connectionBudget,
-    this.minSegmentedSize = 64 * 1024 * 1024,
+    this.turboConnections,
+    this.minSegmentedSize = 16 * 1024 * 1024,
     DateTime Function()? clock,
   }) : _now = clock ?? DateTime.now;
 
@@ -211,10 +219,21 @@ class DownloadEngine {
   /// laufende Streams). Ohne Angabe nur eine.
   /// `null` heißt: Der Anbieter nennt kein Limit.
   final Future<int?> Function()? connectionBudget;
+
+  /// Optionaler Turbo-Modus: probiert bis zu N parallele Range-Verbindungen auch bei
+  /// Konten mit Live-Limit 1 (viele VOD-CDNs erlauben mehrere Verbindungen; bei 403/429
+  /// fällt die Engine automatisch ohne Abbruch auf weniger Verbindungen zurück).
+  final int? Function()? turboConnections;
   final DateTime Function() _now;
 
-  /// Höchstens so viele Teile; mehr bringt selten etwas und fällt Anbietern auf.
-  static const maxSegments = 4;
+  /// Höchstens so viele Teile gleichzeitig.
+  static const maxSegments = 8;
+
+  /// Schreibpuffer pro Verbindung: bündelt kleine TCP-Pakete zu großen 256-KB-Blöcken.
+  static const _writeBufferBytes = 256 * 1024;
+
+  /// Automatische Neuversuche bei kurzzeitigem Verbindungsabbruch mitten in der Datei.
+  static const _maxTransientRetries = 2;
 
   /// Kleinere Dateien lohnen das Aufteilen nicht.
   final int minSegmentedSize;
@@ -447,17 +466,30 @@ class DownloadEngine {
         segments = await _planSegments(item, cancel);
         if (segments != null) await _persist();
       }
-      final current = byId(item.id) ?? item;
-      if (segments != null && segments > 1 && current.total != null) {
-        await _downloadSegmented(current, target, segments, cancel);
-      } else {
-        await _downloadSingle(current, target, part, cancel);
+      for (var attempt = 0; ; attempt++) {
+        final current = byId(item.id) ?? item;
+        try {
+          if (segments != null && segments > 1 && current.total != null) {
+            await _downloadSegmented(current, target, segments, cancel);
+          } else {
+            await _downloadSingle(current, target, part, cancel);
+          }
+          return;
+        } on _RetryableDrop {
+          if (cancel.isCancelled || attempt >= _maxTransientRetries) {
+            throw const _DownloadError(
+              'Die Verbindung wurde vor dem Ende getrennt. Weiterladen setzt an derselben Stelle fort.',
+            );
+          }
+          await Future<void>.delayed(Duration(seconds: 2 * (attempt + 1)));
+          if (cancel.isCancelled) return;
+        }
       }
     } on DioException catch (e) {
       // Nur vom Nutzer abgebrochen zählt als Pause/Löschen; der Kill-Switch bricht ebenfalls ab.
       if (CancelToken.isCancel(e) && _cancelReason != null) {
         if (_cancelReason == DownloadStatus.paused) {
-          _update(item.id, (i) => i.copyWith(status: DownloadStatus.paused));
+          _update(item.id, (i) => i.copyWith(status: DownloadStatus.paused, bytesPerSecond: () => null));
         }
         return; // Beim Löschen ist der Eintrag schon weg.
       }
@@ -479,8 +511,8 @@ class DownloadEngine {
     }
   }
 
-  /// Fragt das freie Verbindungsbudget ab und prüft mit einem 1-Byte-Abruf, ob der
-  /// Anbieter Teilabrufe (HTTP-Range) kann. Liefert die Teilezahl oder `null` für einen Strom.
+  /// Fragt das freie Verbindungsbudget (oder Turbo-Modus) ab und prüft mit einem 1-Byte-Abruf,
+  /// ob der Anbieter Teilabrufe (HTTP-Range) kann. Liefert die Teilezahl oder `null` für einen Strom.
   Future<int?> _planSegments(DownloadItem item, CancelToken cancel) async {
     int? reported;
     try {
@@ -488,26 +520,33 @@ class DownloadEngine {
     } catch (_) {
       reported = null;
     }
+    final turbo = turboConnections?.call();
     void explain(String note) => _update(item.id, (i) => i.copyWith(note: () => note));
-    if (reported == null) {
+
+    final int budget;
+    if (turbo != null && turbo >= 2) {
+      final base = reported != null && reported > turbo ? reported : turbo;
+      budget = base.clamp(2, maxSegments);
+    } else if (reported == null) {
       explain('1 Verbindung: Der Anbieter nennt kein Verbindungslimit.');
       return null;
-    }
-    final budget = reported.clamp(1, maxSegments);
-    if (budget < 2) {
-      explain(
-        reported <= 0
-            ? '1 Verbindung: Alle Verbindungen deines Kontos sind gerade belegt.'
-            : '1 Verbindung: Dein Konto erlaubt gerade nur eine freie Verbindung.',
-      );
-      return null;
+    } else {
+      budget = reported.clamp(1, maxSegments);
+      if (budget < 2) {
+        explain(
+          reported <= 0
+              ? '1 Verbindung: Alle Verbindungen deines Kontos sind gerade belegt.'
+              : '1 Verbindung: Dein Konto erlaubt gerade nur eine freie Verbindung.',
+        );
+        return null;
+      }
     }
     final probe = await dio.get<ResponseBody>(
       item.channel.streamUrl,
       cancelToken: cancel,
       options: Options(
         responseType: ResponseType.stream,
-        headers: {'Range': 'bytes=0-0'},
+        headers: {'Range': 'bytes=0-0', 'Accept-Encoding': 'identity'},
         receiveTimeout: const Duration(seconds: 30),
         validateStatus: (s) => s != null && s < 400,
       ),
@@ -538,12 +577,20 @@ class DownloadEngine {
         await _segmentFile(target, i).exists() ? await _segmentFile(target, i).length() : 0,
     ];
     var lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
+    var lastBytes = got.fold<int>(0, (sum, n) => sum + n);
+    double? speed;
     void emit({bool force = false}) {
       final now = DateTime.now();
-      if (!force && now.difference(lastEmit) < const Duration(milliseconds: 400)) return;
-      lastEmit = now;
+      final elapsedMs = now.difference(lastEmit).inMilliseconds;
+      if (!force && elapsedMs < 400) return;
       final received = got.fold<int>(0, (sum, n) => sum + n);
-      _update(item.id, (i) => i.copyWith(received: received));
+      if (lastEmit.millisecondsSinceEpoch > 0 && elapsedMs > 0) {
+        final instant = (received - lastBytes) * 1000.0 / elapsedMs;
+        speed = speed == null ? instant : speed! * 0.65 + instant * 0.35;
+      }
+      lastEmit = now;
+      lastBytes = received;
+      _update(item.id, (i) => i.copyWith(received: received, bytesPerSecond: () => speed));
     }
 
     emit(force: true);
@@ -557,7 +604,7 @@ class DownloadEngine {
         cancelToken: cancel,
         options: Options(
           responseType: ResponseType.stream,
-          headers: {'Range': 'bytes=${start + got[index]}-$end'},
+          headers: {'Range': 'bytes=${start + got[index]}-$end', 'Accept-Encoding': 'identity'},
           receiveTimeout: const Duration(seconds: 60),
           validateStatus: (s) => s != null && s < 400,
         ),
@@ -567,21 +614,25 @@ class DownloadEngine {
         throw const _DownloadError('Der Anbieter liefert keine Teilstücke mehr. Bitte erneut versuchen.');
       }
       final sink = _segmentFile(target, index).openWrite(mode: FileMode.append);
+      final buffer = BytesBuilder(copy: false);
       try {
         await for (final chunk in response.data!.stream) {
           _throwIfCancelled(cancel, response);
-          sink.add(chunk);
+          buffer.add(chunk);
+          if (buffer.length >= _writeBufferBytes) {
+            sink.add(buffer.takeBytes());
+          }
           got[index] += chunk.length;
           emit();
         }
+        if (buffer.isNotEmpty) sink.add(buffer.takeBytes());
       } finally {
+        if (buffer.isNotEmpty) sink.add(buffer.takeBytes());
         await sink.flush();
         await sink.close();
       }
       if (got[index] < length) {
-        throw const _DownloadError(
-          'Die Verbindung wurde vor dem Ende getrennt. Weiterladen setzt an derselben Stelle fort.',
-        );
+        throw const _RetryableDrop();
       }
     }
 
@@ -632,7 +683,13 @@ class DownloadEngine {
     await first.rename(target.path);
     _update(
       item.id,
-      (i) => i.copyWith(status: DownloadStatus.done, received: total, total: () => total, finishedAt: _now()),
+      (i) => i.copyWith(
+        status: DownloadStatus.done,
+        received: total,
+        total: () => total,
+        finishedAt: _now(),
+        bytesPerSecond: () => null,
+      ),
     );
   }
 
@@ -654,7 +711,7 @@ class DownloadEngine {
       cancelToken: cancel,
       options: Options(
         responseType: ResponseType.stream,
-        headers: {if (start > 0) 'Range': 'bytes=$start-'},
+        headers: {if (start > 0) 'Range': 'bytes=$start-', 'Accept-Encoding': 'identity'},
         receiveTimeout: const Duration(seconds: 60),
         validateStatus: (s) => s != null && s < 400,
       ),
@@ -666,39 +723,55 @@ class DownloadEngine {
     final total = int.tryParse(rangeTotal ?? '') ?? (length == null ? null : start + length);
 
     final sink = part.openWrite(mode: start > 0 ? FileMode.append : FileMode.write);
+    final buffer = BytesBuilder(copy: false);
     var received = start;
-    var lastEmit = DateTime.fromMillisecondsSinceEpoch(0);
+    var lastBytes = start;
+    var lastEmit = DateTime.now();
+    double? speed;
     _update(item.id, (i) => i.copyWith(received: received, total: () => total));
     try {
       await for (final chunk in response.data!.stream) {
         _throwIfCancelled(cancel, response);
-        sink.add(chunk);
+        buffer.add(chunk);
+        if (buffer.length >= _writeBufferBytes) {
+          sink.add(buffer.takeBytes());
+        }
         received += chunk.length;
         final now = DateTime.now();
-        if (now.difference(lastEmit) > const Duration(milliseconds: 400)) {
+        final elapsedMs = now.difference(lastEmit).inMilliseconds;
+        if (elapsedMs >= 400) {
+          final instant = (received - lastBytes) * 1000.0 / elapsedMs;
+          speed = speed == null ? instant : speed * 0.65 + instant * 0.35;
           lastEmit = now;
-          _update(item.id, (i) => i.copyWith(received: received));
+          lastBytes = received;
+          _update(item.id, (i) => i.copyWith(received: received, bytesPerSecond: () => speed));
         }
       }
+      if (buffer.isNotEmpty) sink.add(buffer.takeBytes());
     } finally {
+      if (buffer.isNotEmpty) sink.add(buffer.takeBytes());
       await sink.flush();
       await sink.close();
     }
     if (total != null && received < total) {
-      throw const _DownloadError(
-        'Die Verbindung wurde vor dem Ende getrennt. Weiterladen setzt an derselben Stelle fort.',
-      );
+      throw const _RetryableDrop();
     }
     if (await target.exists()) await target.delete();
     await part.rename(target.path);
     _update(
       item.id,
-      (i) => i.copyWith(status: DownloadStatus.done, received: received, total: () => received, finishedAt: _now()),
+      (i) => i.copyWith(
+        status: DownloadStatus.done,
+        received: received,
+        total: () => received,
+        finishedAt: _now(),
+        bytesPerSecond: () => null,
+      ),
     );
   }
 
   void _fail(String id, String message) =>
-      _update(id, (i) => i.copyWith(status: DownloadStatus.failed, error: () => message));
+      _update(id, (i) => i.copyWith(status: DownloadStatus.failed, error: () => message, bytesPerSecond: () => null));
 
   static String _describe(DioException e) {
     final code = e.response?.statusCode;
@@ -735,4 +808,8 @@ class _DownloadError implements Exception {
   const _DownloadError(this.message);
 
   final String message;
+}
+
+class _RetryableDrop implements Exception {
+  const _RetryableDrop();
 }

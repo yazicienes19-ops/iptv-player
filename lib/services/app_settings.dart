@@ -52,6 +52,7 @@ class AppSettings {
     this.liveFormat = LiveStreamFormat.auto,
     this.bufferProfile = BufferProfile.balanced,
     this.hardwareDecoding = true,
+    this.turboDownloads = true,
   });
 
   final bool killSwitch;
@@ -60,6 +61,7 @@ class AppSettings {
   final LiveStreamFormat liveFormat;
   final BufferProfile bufferProfile;
   final bool hardwareDecoding;
+  final bool turboDownloads;
 
   /// Der tatsächlich gesendete User-Agent. Ein leeres Feld bei
   /// „Benutzerdefiniert“ fällt auf VLC zurück, damit nie der Dart-Standard rausgeht.
@@ -76,6 +78,7 @@ class AppSettings {
     LiveStreamFormat? liveFormat,
     BufferProfile? bufferProfile,
     bool? hardwareDecoding,
+    bool? turboDownloads,
   }) => AppSettings(
     killSwitch: killSwitch ?? this.killSwitch,
     userAgentPreset: userAgentPreset ?? this.userAgentPreset,
@@ -83,6 +86,7 @@ class AppSettings {
     liveFormat: liveFormat ?? this.liveFormat,
     bufferProfile: bufferProfile ?? this.bufferProfile,
     hardwareDecoding: hardwareDecoding ?? this.hardwareDecoding,
+    turboDownloads: turboDownloads ?? this.turboDownloads,
   );
 
   static const _killSwitchKey = 'settings.killSwitch.v1';
@@ -91,6 +95,7 @@ class AppSettings {
   static const _liveFormatKey = 'settings.liveFormat.v1';
   static const _bufferProfileKey = 'settings.bufferProfile.v1';
   static const _hwDecKey = 'settings.hardwareDecoding.v1';
+  static const _turboDownloadsKey = 'settings.turboDownloads.v1';
 
   factory AppSettings.load(SharedPreferences prefs) => AppSettings(
     killSwitch: prefs.getBool(_killSwitchKey) ?? false,
@@ -99,6 +104,7 @@ class AppSettings {
     liveFormat: LiveStreamFormat.values.asNameMap()[prefs.getString(_liveFormatKey)] ?? LiveStreamFormat.auto,
     bufferProfile: BufferProfile.values.asNameMap()[prefs.getString(_bufferProfileKey)] ?? BufferProfile.balanced,
     hardwareDecoding: prefs.getBool(_hwDecKey) ?? true,
+    turboDownloads: prefs.getBool(_turboDownloadsKey) ?? true,
   );
 
   Future<void> save(SharedPreferences prefs) async {
@@ -108,5 +114,6 @@ class AppSettings {
     await prefs.setString(_liveFormatKey, liveFormat.name);
     await prefs.setString(_bufferProfileKey, bufferProfile.name);
     await prefs.setBool(_hwDecKey, hardwareDecoding);
+    await prefs.setBool(_turboDownloadsKey, turboDownloads);
   }
 }

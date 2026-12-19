@@ -1111,6 +1111,8 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
         connectTimeout: const Duration(seconds: 20),
         receiveTimeout: const Duration(seconds: 60),
         allowBadCertificates: true,
+        autoUncompress: false,
+        maxConnectionsPerHost: 12,
       ),
       directory: () async {
         final dir = await directory();
@@ -1125,6 +1127,8 @@ class DownloadsNotifier extends Notifier<List<DownloadItem>> {
         if (info == null || info.max <= 0) return null;
         return info.max - info.active;
       },
+      // Turbo-Modus: nutzt bis zu 6 parallele Range-Verbindungen für VOD (fällt bei 403/429 automatisch zurück).
+      turboConnections: () => ref.read(settingsProvider).turboDownloads ? 6 : null,
       onChange: (items) {
         if (ref.mounted) state = items;
       },
